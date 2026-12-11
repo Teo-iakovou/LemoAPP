@@ -21,6 +21,7 @@ import Swal from "sweetalert2";
 import withReactContent from "sweetalert2-react-content";
 import LemoLogo from "../assets/LemoLogo.png";
 import CancellationsBell from "./CancellationsBell";
+import DebtsNavLink from "./DebtsNavLink";
 
 const Navbar = ({ isAuth, role, onLogout, calendarDark, onToggleCalendarDark }) => {
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
@@ -240,6 +241,9 @@ const Navbar = ({ isAuth, role, onLogout, calendarDark, onToggleCalendarDark }) 
             </li>
           )}
           <li className="flex items-center">
+            <DebtsNavLink className="text-xl" />
+          </li>
+          <li className="flex items-center">
             <CancellationsBell className="text-xl" />
           </li>
           <li>
@@ -266,6 +270,7 @@ const Navbar = ({ isAuth, role, onLogout, calendarDark, onToggleCalendarDark }) 
       {/* Mobile menu — hamburger only, holds ALL features; hidden on desktop */}
       {isAuth && (
         <div className="flex items-center gap-4 md:hidden">
+          <DebtsNavLink className="text-2xl" onNavigate={() => setIsDropdownOpen(false)} />
           <CancellationsBell
             className="text-2xl"
             onNavigate={() => setIsDropdownOpen(false)}

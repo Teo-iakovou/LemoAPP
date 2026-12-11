@@ -641,3 +641,63 @@ export const fetchCustomerCancellations = async (customerId) => {
     return null;
   }
 };
+
+// --- "Δεν πλήρωσε" (debts) ------------------------------------------------------
+async function debtRequest(path, options = {}) {
+  const res = await apiFetch(`${API_BASE_URL}/debts${path}`, {
+    ...options,
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data?.message || "Αποτυχία.");
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+// Open debts for the calendar: { byPhone, byAppointment, canMarkLate }.
+export const fetchDebtSummary = async () => {
+  try {
+    return await debtRequest("/summary");
+  } catch {
+    return { byPhone: {}, byAppointment: {}, canMarkLate: false };
+  }
+};
+export const markAppointmentUnpaid = (appointmentId, amount) =>
+  debtRequest("", { method: "POST", body: JSON.stringify({ appointmentId, amount }) });
+export const undoUnpaid = (debtId) => debtRequest(`/${debtId}`, { method: "DELETE" });
+export const settleDebts = (ids) =>
+  debtRequest("/pay", { method: "POST", body: JSON.stringify({ ids }) });
+// Owner-only list (Οφειλές page). Throws with err.status = 403 for everyone else.
+export const fetchDebts = ({ status = "open", barber = "", page = 1, limit = 50 } = {}) => {
+  const params = new URLSearchParams({ status, page: String(page), limit: String(limit) });
+  if (barber) params.set("barber", barber);
+  return debtRequest(`?${params.toString()}`);
+};
+// Owner-only: a customer's debts (open + paid). null when no access.
+export const fetchCustomerDebts = async (customerId) => {
+  try {
+    const res = await apiFetch(`${API_BASE_URL}/customers/${customerId}/debts`);
+    if (res.status === 403) return null;
+    if (!res.ok) throw new Error("Failed");
+    const data = await res.json();
+    return Array.isArray(data?.items) ? data.items : [];
+  } catch {
+    return null;
+  }
+};
+
+// Barber prices from the public booking settings (default amount for "Δεν πλήρωσε").
+const GREEK_TO_PRICE_KEY = { "ΛΕΜΟ": "LEMO", "ΦΟΡΟΥ": "FOROU", "ΚΟΥΣΙΗΣ": "KOUSHIS" };
+export const fetchBarberPrice = async (barberGreek) => {
+  try {
+    const res = await fetch(`${API_BASE_URL}/public-settings`);
+    const data = await res.json();
+    const price = Number(data?.settings?.barberPrices?.[GREEK_TO_PRICE_KEY[barberGreek]]);
+    return Number.isFinite(price) && price > 0 ? price : 15;
+  } catch {
+    return 15;
+  }
+};

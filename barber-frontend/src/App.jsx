@@ -32,6 +32,7 @@ const CustomerCounts = lazy(() => import("./pages/CustomerCounts"));
 const AutoCustomersPage = lazy(() => import("./pages/AutoCustomersPage"));
 const BulkLocksPage = lazy(() => import("./pages/BulkLocksPage"));
 const CancellationsPage = lazy(() => import("./pages/CancellationsPage"));
+const DebtsPage = lazy(() => import("./pages/DebtsPage"));
 
 const App = () => {
   const [isAuth, setAuth] = useState(false); // Authentication state
@@ -190,6 +191,7 @@ const App = () => {
                 <Route path="/bulk-locks" element={<BulkLocksPage />} />
                 {/* Owner-only — the page itself shows "no access" on 403. */}
                 <Route path="/cancellations" element={<CancellationsPage />} />
+                <Route path="/debts" element={<DebtsPage />} />
               </Routes>
             ) : (
               <Routes>

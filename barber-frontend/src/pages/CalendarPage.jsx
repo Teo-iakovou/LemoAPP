@@ -12,6 +12,7 @@ import {
   fetchUpcomingAppointments,
   fetchNoShowCounts,
   setAppointmentNoShow,
+  fetchDebtSummary,
   phoneKey,
   fetchPastAppointments,
   fetchCustomers,
@@ -27,6 +28,8 @@ const CalendarPage = ({ darkCalendar = false, defaultBarber = null }) => {
   const [appointments, setAppointments] = useState([]);
   // { "<last 8 phone digits>": how many times that customer didn't show up }
   const [noShowCounts, setNoShowCounts] = useState({});
+  // Open "Δεν πλήρωσε" debts: { byPhone: { key: { total, count, ids } }, byAppointment, canMarkLate }
+  const [debtSummary, setDebtSummary] = useState({ byPhone: {}, byAppointment: {}, canMarkLate: false });
   // Controlled calendar date so the mobile refresh button can jump back to today.
   const [calendarDate, setCalendarDate] = useState(() => new Date());
   const [customers, setCustomers] = useState([]); // Add customers state
@@ -251,13 +254,19 @@ const [isLoading, setIsLoading] = useState(true);  // ✅ Fetch appointments
   // Reusable so both the initial load AND the mobile refresh button (via the
   // "calendar:refresh" event dispatched by the Navbar) hit the SAME fetch.
   const loadUpcomingAppointments = useCallback(async () => {
-    const [upcomingAppointments, counts] = await Promise.all([
+    const [upcomingAppointments, counts, debts] = await Promise.all([
       fetchUpcomingAppointments(),
       fetchNoShowCounts(),
+      fetchDebtSummary(),
     ]);
     const events = upcomingAppointments.map(mapAppointmentToEvent);
     setAppointments(events);
     setNoShowCounts(counts);
+    setDebtSummary(debts);
+  }, []);
+
+  const reloadDebts = useCallback(async () => {
+    setDebtSummary(await fetchDebtSummary());
   }, []);
 
   // Each appointment carries how many times its customer didn't show up (⚠️ on the event).
@@ -265,10 +274,14 @@ const [isLoading, setIsLoading] = useState(true);  // ✅ Fetch appointments
     () =>
       appointments.map((a) =>
         a.type === "appointment" && !a.noShow
-          ? { ...a, noShowCount: noShowCounts[phoneKey(a.phoneNumber)] || 0 }
+          ? {
+              ...a,
+              noShowCount: noShowCounts[phoneKey(a.phoneNumber)] || 0,
+              debtTotal: debtSummary.byPhone?.[phoneKey(a.phoneNumber)]?.total || 0,
+            }
           : a
       ),
-    [appointments, noShowCounts]
+    [appointments, noShowCounts, debtSummary]
   );
 
   useEffect(() => {
@@ -328,6 +341,19 @@ const [isLoading, setIsLoading] = useState(true);  // ✅ Fetch appointments
     setShowForm(true);
   };
 
+  // This appointment's own open debt + the customer's other open debts (for the form).
+  const debtInfoFor = (appointment) => {
+    const ownDebt = debtSummary.byAppointment?.[appointment.id] || null;
+    const entry = debtSummary.byPhone?.[phoneKey(appointment.phoneNumber)];
+    let otherDebts = null;
+    if (entry) {
+      const ids = entry.ids.filter((id) => !ownDebt || id !== String(ownDebt._id));
+      const total = Math.round((entry.total - (ownDebt ? ownDebt.amount : 0)) * 100) / 100;
+      if (ids.length) otherDebts = { ids, count: ids.length, total };
+    }
+    return { ownDebt, otherDebts, canMarkLate: Boolean(debtSummary.canMarkLate) };
+  };
+
   const handleSelectEvent = (event) => {
     const appointment = appointments.find((appt) => appt.id === event.id);
 
@@ -348,6 +374,7 @@ const [isLoading, setIsLoading] = useState(true);  // ✅ Fetch appointments
       lockReason: appointment.lockReason || "",
       noShow: Boolean(appointment.noShow),
       noShowCount: isAppointment ? noShowCounts[phoneKey(appointment.phoneNumber)] || 0 : 0,
+      ...(isAppointment ? debtInfoFor(appointment) : {}),
     });
 
     setShowForm(true);
@@ -598,6 +625,11 @@ const [isLoading, setIsLoading] = useState(true);  // ✅ Fetch appointments
         onSubmit={handleFormSubmit}
         onDelete={handleDelete}
         onToggleNoShow={handleToggleNoShow}
+        onDebtsChanged={async () => {
+          await reloadDebts();
+          setShowForm(false);
+          toast.success("Ενημερώθηκε.");
+        }}
         defaultBarber={defaultBarber}
         customers={customers}
       />

@@ -8,6 +8,7 @@ registerLocale("el", el);
 import Swal from "sweetalert2";
 import withReactContent from "sweetalert2-react-content";
 import { getCustomerHexColor } from "../utils/customerColors";
+import PaymentPanel from "./PaymentPanel";
 const DURATION_OPTIONS = [20, 30, 40, 60, 90, 120];
 
 // Custom input for the date/time picker: inputMode="none" tells mobile browsers not to
@@ -37,6 +38,7 @@ function AppointmentForm({
   onSubmit,
   onDelete,
   onToggleNoShow,
+  onDebtsChanged,
   isEditing,
   appointmentData,
   defaultBarber = null,
@@ -408,6 +410,13 @@ const handleCustomerSelect = (e) => {
                   </button>
                 </div>
               )}
+            <PaymentPanel
+              appointment={appointmentData}
+              ownDebt={appointmentData.ownDebt || null}
+              otherDebts={appointmentData.otherDebts || null}
+              canMarkLate={Boolean(appointmentData.canMarkLate)}
+              onChanged={onDebtsChanged}
+            />
           </>
         )}
 

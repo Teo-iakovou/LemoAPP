@@ -11,6 +11,8 @@ import {
   uploadCustomerPhoto,
   fetchAllCustomerAppointments,
   fetchCustomerCancellations,
+  fetchCustomerDebts,
+  settleDebts,
   patchCustomer,
 } from "../utils/api";
 import {
@@ -40,6 +42,10 @@ const CustomerDetailsDrawer = ({ customerId, onClose }) => {
   // null = not loaded / no access (owner-only) → section hidden.
   const [cancellations, setCancellations] = useState(null);
   const [cancellationsOpen, setCancellationsOpen] = useState(false);
+  // Owner-only "Δεν πλήρωσε" history; null = no access → hidden.
+  const [debts, setDebts] = useState(null);
+  const [debtsOpen, setDebtsOpen] = useState(false);
+  const [settling, setSettling] = useState(false);
 
   useEffect(() => {
     if (!customerId) return;
@@ -73,11 +79,29 @@ const CustomerDetailsDrawer = ({ customerId, onClose }) => {
     if (!customerId) return;
     setCancellations(null);
     fetchCustomerCancellations(customerId).then((items) => setCancellations(items));
+    setDebts(null);
+    fetchCustomerDebts(customerId).then((items) => setDebts(items));
   }, [customerId]);
+
+  const settleCustomerDebts = async (ids) => {
+    setSettling(true);
+    try {
+      await settleDebts(ids);
+      setDebts(await fetchCustomerDebts(customerId));
+      window.dispatchEvent(new CustomEvent("debts:changed"));
+    } catch {
+      toast.error("Αποτυχία εξόφλησης.");
+    } finally {
+      setSettling(false);
+    }
+  };
 
   if (!customerId) return null;
 
   const noShowCount = appointments.filter((a) => a.noShow).length;
+  const openDebts = (debts || []).filter((d) => d.status === "open");
+  const openDebtTotal =
+    Math.round(openDebts.reduce((sum, d) => sum + Number(d.amount || 0), 0) * 100) / 100;
   const fmtDateTime = (value) =>
     new Date(value).toLocaleString("el-GR", {
       day: "2-digit",
@@ -277,8 +301,13 @@ const CustomerDetailsDrawer = ({ customerId, onClose }) => {
             </div>
 
             {/* Reliability summary: no-shows (everyone) + cancellations (owner only) */}
-            {(noShowCount > 0 || (cancellations && cancellations.length > 0)) && (
+            {(noShowCount > 0 || openDebts.length > 0 || (cancellations && cancellations.length > 0)) && (
               <div className="mb-4 flex flex-wrap justify-center gap-2">
+                {openDebts.length > 0 && (
+                  <span className="rounded-full border border-emerald-400/50 bg-emerald-500/10 px-3 py-1 text-sm font-semibold text-emerald-300">
+                    💶 Χρωστάει: {openDebtTotal}€
+                  </span>
+                )}
                 {noShowCount > 0 && (
                   <span className="rounded-full border border-amber-400/50 bg-amber-500/10 px-3 py-1 text-sm font-semibold text-amber-300">
                     ⚠️ Δεν ήρθε: {noShowCount}
@@ -370,6 +399,69 @@ const CustomerDetailsDrawer = ({ customerId, onClose }) => {
                 </div>
               )}
             </div>
+
+            {/* "Δεν πλήρωσε" debts (owner-only — hidden for everyone else) */}
+            {debts && debts.length > 0 && (
+              <div className="w-full mt-4">
+                <button
+                  onClick={() => setDebtsOpen((prev) => !prev)}
+                  className="flex items-center justify-between w-full bg-[#23263b] border border-emerald-400/50 px-6 py-4 rounded-xl cursor-pointer shadow-md text-lg font-bold text-emerald-200 tracking-wide transition"
+                >
+                  Οφειλές
+                  <span className="ml-3 font-extrabold">
+                    {openDebts.length ? `${openDebtTotal}€` : "0€"}
+                  </span>
+                  {debtsOpen ? <FaChevronUp /> : <FaChevronDown />}
+                </button>
+                {debtsOpen && (
+                  <div className="bg-[#161a23] rounded-b-xl border border-t-0 border-emerald-400/50 py-1">
+                    {openDebts.length > 1 && (
+                      <div className="flex justify-end px-4 py-2">
+                        <button
+                          type="button"
+                          disabled={settling}
+                          onClick={() => settleCustomerDebts(openDebts.map((d) => d._id))}
+                          className="rounded-lg bg-emerald-500 px-3 py-1.5 text-sm font-semibold text-black hover:bg-emerald-400 disabled:opacity-50"
+                        >
+                          Εξόφληση όλων ({openDebtTotal}€)
+                        </button>
+                      </div>
+                    )}
+                    <ul className="divide-y divide-[#23263b]">
+                      {debts.map((d) => (
+                        <li key={d._id} className="flex items-center justify-between gap-2 px-4 py-2">
+                          <div>
+                            <div className={`text-[#ede9fe] ${d.status === "paid" ? "opacity-50" : ""}`}>
+                              {fmtDateTime(d.appointmentDateTime)} · {d.barber}
+                            </div>
+                            <div className="text-xs text-[#9ba3ce]">
+                              {d.status === "paid"
+                                ? `Εξοφλήθηκε ${fmtDateTime(d.paidAt)}`
+                                : `Σημείωσε: ${d.markedByName || "—"}`}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <b className={d.status === "paid" ? "text-[#7c72a6]" : "text-emerald-300"}>
+                              {d.amount}€
+                            </b>
+                            {d.status === "open" && (
+                              <button
+                                type="button"
+                                disabled={settling}
+                                onClick={() => settleCustomerDebts([d._id])}
+                                className="rounded-md border border-emerald-400/50 px-2 py-1 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/10 disabled:opacity-50"
+                              >
+                                Εξοφλήθηκε
+                              </button>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Cancellations (owner-only — hidden for everyone else) */}
             {cancellations && (

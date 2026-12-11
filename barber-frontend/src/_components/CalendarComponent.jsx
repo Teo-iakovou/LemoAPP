@@ -177,6 +177,14 @@ const CalendarEvent = ({ event, title }) =>
           ⚠️{event.noShowCount}
         </span>
       )}
+      {!event.noShow && Number(event.debtTotal) > 0 && (
+        <span
+          className="align-middle mr-1 rounded bg-emerald-300 px-1 text-[10px] font-bold text-black"
+          title={`Χρωστάει ${event.debtTotal}€ από προηγούμενο ραντεβού`}
+        >
+          💶{event.debtTotal}€
+        </span>
+      )}
       <span className={`align-middle ${event.noShow ? "line-through" : ""}`}>{title}</span>
     </span>
   );

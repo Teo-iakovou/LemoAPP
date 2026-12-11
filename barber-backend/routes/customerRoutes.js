@@ -10,6 +10,7 @@ const requireFullAdmin = require("../middlewares/requireFullAdmin");
 const requireCalendarOrAdmin = require("../middlewares/requireCalendarOrAdmin");
 const requireOwner = require("../middlewares/requireOwner");
 const { listCustomerCancellations } = require("../controllers/cancellationController");
+const { listCustomerDebts } = require("../controllers/debtController");
 const {
   getCustomers,
   getCustomersForLookup,
@@ -64,6 +65,7 @@ router.get("/:id", getCustomerById);
 router.get("/:id/all-appointments", getAllCustomerAppointments);
 // Owner-only (same rule as the cancellations bell / Customer Counts).
 router.get("/:id/cancellations", requireOwner, listCustomerCancellations);
+router.get("/:id/debts", requireOwner, listCustomerDebts);
 
 
 
