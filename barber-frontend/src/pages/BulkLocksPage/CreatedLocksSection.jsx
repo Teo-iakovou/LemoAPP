@@ -352,7 +352,7 @@ const CreatedLocksSection = ({
   ]);
 
   return (
-    <section className="rounded-3xl border border-gray-800/80 bg-gray-900/70 p-6 shadow-lg">
+    <section className="rounded-3xl border border-gray-800/80 bg-gray-900/70 p-4 shadow-lg sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-white">Δημιουργημένα κλειδώματα</h2>
@@ -360,7 +360,7 @@ const CreatedLocksSection = ({
             Συνολικά {locks.length} κλειδώματα που είναι ενεργά στο ημερολόγιο.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {calendarError && (
             <span className="text-xs text-rose-300">{calendarError}</span>
           )}

@@ -80,12 +80,15 @@ body {
     min-height: 62px;
   }
 
+  /* Phone toolbar: the date gets its own row (it was squeezed next to the three nav
+     buttons and cut off), then nav buttons, then views — each row full width. */
   .barber-calendar .rbc-toolbar {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
-      "nav label"
-      "views views";
+      "label"
+      "nav"
+      "views";
     gap: 0.5rem;
     align-items: center;
     margin-bottom: 0.5rem;
@@ -93,18 +96,25 @@ body {
 
   .barber-calendar .rbc-toolbar > .rbc-btn-group:first-child {
     grid-area: nav;
-    display: inline-flex;
+    display: flex;
     flex-wrap: nowrap;
     gap: 0.25rem;
   }
 
+  .barber-calendar .rbc-toolbar > .rbc-btn-group:first-child button {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
   .barber-calendar .rbc-toolbar > .rbc-toolbar-label {
     grid-area: label;
-    text-align: right;
+    text-align: left;
     line-height: 1.2;
-    font-size: 0.9rem;
+    font-size: 1rem;
+    font-weight: 600;
     min-width: 0;
     white-space: normal;
+    padding: 0;
   }
 
   .barber-calendar .rbc-toolbar > .rbc-btn-group:last-child {
