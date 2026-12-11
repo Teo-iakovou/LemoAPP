@@ -529,7 +529,7 @@ const [isLoading, setIsLoading] = useState(true);  // ✅ Fetch appointments
         setAppointments((prevAppointments) =>
           prevAppointments.filter((appt) => appt.id !== appointmentId)
         );
-        toast.success("Appointment deleted successfully!");
+        toast.success("Το ραντεβού διαγράφηκε.");
 
         // ✅ Close the form after successful deletion
         setShowForm(false);
@@ -540,13 +540,13 @@ const [isLoading, setIsLoading] = useState(true);  // ✅ Fetch appointments
           window.location.reload();
           return false;
         }
-        const errorData = await response.json();
-        toast.error("Failed to delete the appointment: " + errorData.message);
+        const errorData = await response.json().catch(() => ({}));
+        toast.error("Η διαγραφή απέτυχε: " + (errorData?.message || "δοκιμάστε ξανά."));
         return false;
       }
     } catch (error) {
       console.error("Error deleting appointment:", error);
-      toast.error("An error occurred while deleting the appointment.");
+      toast.error("Η διαγραφή απέτυχε. Δοκιμάστε ξανά.");
       return false;
     }
   };

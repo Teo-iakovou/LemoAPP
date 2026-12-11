@@ -302,25 +302,10 @@ const handleCustomerSelect = (e) => {
       cancelButtonText: "Ακύρωση",
     }).then(async (result) => {
       if (result.isConfirmed) {
+        // The calendar page already shows one toast for success/failure; a second popup
+        // here meant two notifications for a single delete.
         const success = await onDelete(appointmentData?._id);
-        if (success) {
-          onClose();
-          MySwal.fire({
-            title: "✅ Διαγραφή",
-            text: "Το ραντεβού διαγράφηκε με επιτυχία.",
-            icon: "success",
-            timer: 1500,
-            showConfirmButton: false,
-          });
-        } else {
-          MySwal.fire({
-            title: "❌ Σφάλμα",
-            text: "Η διαγραφή απέτυχε. Δοκιμάστε ξανά. / Delete failed. Please try again.",
-            icon: "error",
-            timer: 2500,
-            showConfirmButton: false,
-          });
-        }
+        if (success) onClose();
       }
     });
   };
