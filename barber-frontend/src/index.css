@@ -423,3 +423,30 @@ body {
   0%   { opacity: 1; }
   100% { opacity: 0.25; }
 }
+
+
+/* ── Mobile fixes (app-wide) ─────────────────────────────────────────────────────────
+   iOS Safari zooms the whole page into any form field whose text is smaller than 16px
+   (search boxes, react-select, date pickers…), and the page then stays zoomed/offset.
+   Keeping every field at 16px on phones removes that without disabling pinch-zoom. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+@media (max-width: 768px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+  /* Nothing may push the page sideways on a phone. */
+  img,
+  video,
+  canvas {
+    max-width: 100%;
+  }
+}
+/* Pickers opened "withPortal" cover the screen; keep them on top of drawers and modals. */
+.react-datepicker__portal {
+  z-index: 1600 !important;
+}

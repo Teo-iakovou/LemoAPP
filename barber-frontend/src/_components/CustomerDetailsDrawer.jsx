@@ -96,6 +96,19 @@ const CustomerDetailsDrawer = ({ customerId, onClose }) => {
     }
   };
 
+  // Lock the page behind the drawer so only the drawer scrolls (no scroll-through on phones).
+  useEffect(() => {
+    if (!customerId) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e) => e.key === "Escape" && onClose?.();
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [customerId, onClose]);
+
   if (!customerId) return null;
 
   const noShowCount = appointments.filter((a) => a.noShow).length;
@@ -170,23 +183,26 @@ const CustomerDetailsDrawer = ({ customerId, onClose }) => {
 
   return (
     <div
-      className="fixed inset-0 bg-black bg-opacity-40 flex justify-end z-50"
+      className="fixed inset-0 z-[1300] flex justify-end bg-black/50"
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-sm h-full bg-[#161a23] p-8 overflow-y-auto transition-all border-l border-[#a78bfa] rounded-r-2xl flex flex-col items-center"
+        className="relative flex h-[100dvh] w-full flex-col items-center overflow-y-auto overscroll-contain border-[#a78bfa] bg-[#161a23] px-4 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-[calc(env(safe-area-inset-top)+0.5rem)] transition-all sm:max-w-sm sm:rounded-l-2xl sm:border-l sm:px-8"
         style={{
           boxShadow: "0 8px 40px #0008",
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <button
-          className="absolute top-5 right-5 text-[#7c72a6] hover:text-[#a78bfa] text-2xl"
-          onClick={onClose}
-          aria-label="Close"
-        >
-          ×
-        </button>
+        {/* Close stays reachable while scrolling a long card. */}
+        <div className="sticky top-0 z-10 -mx-4 mb-2 flex w-[calc(100%+2rem)] justify-end bg-[#161a23]/95 px-2 py-1 backdrop-blur sm:-mx-8 sm:w-[calc(100%+4rem)] sm:px-4">
+          <button
+            className="flex h-11 w-11 items-center justify-center rounded-full text-3xl leading-none text-[#a78bfa] hover:bg-white/5"
+            onClick={onClose}
+            aria-label="Κλείσιμο"
+          >
+            ×
+          </button>
+        </div>
 
         {loading ? (
           <div className="text-[#a78bfa] text-center mt-20">Loading...</div>
@@ -230,7 +246,7 @@ const CustomerDetailsDrawer = ({ customerId, onClose }) => {
                   <input
                     value={editData.name}
                     onChange={(e) => handleChange("name", e.target.value)}
-                    className="bg-[#181c2b] text-[#ede9fe] border-b border-[#a78bfa] px-3 py-2 rounded w-full sm:w-44 focus:outline-none focus:ring-2 focus:ring-[#a78bfa]"
+                    className="bg-[#181c2b] text-base text-[#ede9fe] border-b border-[#a78bfa] px-3 py-2 rounded w-full sm:w-44 focus:outline-none focus:ring-2 focus:ring-[#a78bfa]"
                   />
                 ) : (
                   <>
@@ -252,7 +268,7 @@ const CustomerDetailsDrawer = ({ customerId, onClose }) => {
                     onChange={(e) =>
                       handleChange("phoneNumber", e.target.value)
                     }
-                    className="bg-[#181c2b] text-[#ede9fe] border-b border-[#a78bfa] px-3 py-2 rounded w-full sm:w-44 focus:outline-none focus:ring-2 focus:ring-[#a78bfa]"
+                    className="bg-[#181c2b] text-base text-[#ede9fe] border-b border-[#a78bfa] px-3 py-2 rounded w-full sm:w-44 focus:outline-none focus:ring-2 focus:ring-[#a78bfa]"
                     type="tel"
                   />
                 ) : (

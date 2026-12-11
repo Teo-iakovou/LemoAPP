@@ -126,7 +126,7 @@ const NotePage = () => {
   };
 
   return (
-    <div className="bg-gray-900 min-h-screen text-white p-6">
+    <div className="bg-gray-900 min-h-screen text-white p-2 sm:p-6">
       {!selectedFolder ? (
         <>
           {/* Render Folder List */}

@@ -325,11 +325,12 @@ const CustomerCounts = () => {
     );
   }
   return (
-    <div className="fixed inset-0 bg-gray-800 bg-opacity-75 flex flex-col items-center justify-center pt-16">
+    // Scrolls on phones (filters + chart are taller than the screen); centred on desktop.
+    <div className="fixed inset-0 flex flex-col items-center overflow-y-auto bg-gray-800 bg-opacity-75 px-3 pb-8 pt-20 sm:justify-center sm:pt-16">
       <h1 className="text-2xl font-bold mb-4 text-white">ΠΕΛΑΤΕΣ</h1>
       {error && <div className="text-red-500">{error}</div>}
 
-      <div className="mb-6 flex flex-wrap items-center gap-4">
+      <div className="mb-6 grid w-full max-w-4xl grid-cols-2 gap-3 sm:flex sm:w-auto sm:flex-wrap sm:items-center sm:gap-4">
         <div>
           <label className="block text-sm font-medium text-gray-300 mb-1">
             ΕΠΕΛΕΞΕ ΜΗΝΑ
@@ -337,7 +338,7 @@ const CustomerCounts = () => {
           <select
             value={month}
             onChange={(e) => setMonth(parseInt(e.target.value, 10))}
-            className="p-2 border border-gray-400 rounded-md bg-gray-700 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full p-2 border border-gray-400 rounded-md bg-gray-700 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
             {months.map((m, index) => (
               <option key={index} value={index}>
@@ -355,7 +356,7 @@ const CustomerCounts = () => {
             <select
               value={week}
               onChange={(e) => setWeek(parseInt(e.target.value, 10))}
-              className="p-2 border border-gray-400 rounded-md bg-gray-700 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full p-2 border border-gray-400 rounded-md bg-gray-700 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
             >
               {weekOptions.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -374,7 +375,7 @@ const CustomerCounts = () => {
             type="number"
             value={year}
             onChange={(e) => setYear(parseInt(e.target.value, 10))}
-            className="p-2 border border-gray-400 rounded-md bg-gray-700 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full p-2 border border-gray-400 rounded-md bg-gray-700 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
 
@@ -385,7 +386,7 @@ const CustomerCounts = () => {
           <select
             value={view}
             onChange={(e) => setView(e.target.value)}
-            className="p-2 border border-gray-400 rounded-md bg-gray-700 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full p-2 border border-gray-400 rounded-md bg-gray-700 text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
           >
             <option value="monthly">Μηνιαία</option>
             <option value="weekly">Εβδομαδιαία</option>
@@ -394,13 +395,13 @@ const CustomerCounts = () => {
       </div>
 
       {view === "monthly" && counts && (
-        <div className="bg-gray-800 p-8 rounded-lg shadow-md w-full max-w-4xl h-[400px] flex items-center justify-center">
+        <div className="bg-gray-800 p-3 sm:p-8 rounded-lg shadow-md w-full max-w-4xl h-[300px] sm:h-[400px] flex items-center justify-center">
           <Bar data={chartData} options={chartOptions} />
         </div>
       )}
 
       {view === "weekly" && weeklyCounts && (
-        <div className="bg-gray-800 p-8 rounded-lg shadow-md w-full max-w-4xl h-[400px] flex items-center justify-center mt-8">
+        <div className="bg-gray-800 p-3 sm:p-8 rounded-lg shadow-md w-full max-w-4xl h-[300px] sm:h-[400px] flex items-center justify-center mt-8">
           <Bar data={weeklyChartData} options={chartOptions} />
         </div>
       )}

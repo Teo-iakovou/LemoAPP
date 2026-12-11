@@ -73,7 +73,12 @@ const CustomersPage = () => {
   // Click outside handler to exit edit mode
   useEffect(() => {
     const handleClickOutside = (event) => {
-      if (editRef.current && !editRef.current.contains(event.target)) {
+      // The barber menu and the date picker open in portals (outside the row), so a tap in
+      // them must not count as "outside" — otherwise picking a value would close the editor.
+      const inPortal = event.target.closest?.(
+        ".rs__menu, .react-datepicker, .react-datepicker__portal, .react-datepicker-popper"
+      );
+      if (editRef.current && !editRef.current.contains(event.target) && !inPortal) {
         setEditMode(null);
       }
     };
@@ -227,10 +232,39 @@ const CustomersPage = () => {
     }
   };
 
-  // -----
+  // ----- shared react-select look (16px text so iOS never zooms; menu above everything)
+  const selectStyles = (extra = {}) => ({
+    control: (base, state) => ({
+      ...base,
+      backgroundColor: "#1e293b",
+      borderColor: state.isFocused ? "#a78bfa" : "#3b82f6",
+      boxShadow: state.isFocused ? "0 0 0 2px #a78bfa55" : "none",
+      color: "white",
+      borderRadius: "10px",
+      minHeight: "46px",
+      fontSize: "16px",
+      ...(extra.control || {}),
+    }),
+    menuPortal: (base) => ({ ...base, zIndex: 1500 }),
+    menu: (base) => ({ ...base, backgroundColor: "#1e293b", color: "white", borderRadius: "10px" }),
+    option: (base, state) => ({
+      ...base,
+      backgroundColor: state.isFocused ? "#3b82f6" : "#1e293b",
+      color: "white",
+      padding: "12px",
+      fontSize: "16px",
+    }),
+    singleValue: (base) => ({ ...base, color: "white" }),
+    placeholder: (base) => ({ ...base, color: "#9ca3af" }),
+    input: (base) => ({ ...base, color: "white", fontSize: "16px" }),
+  });
+  const portalTarget = typeof document !== "undefined" ? document.body : null;
+  const fieldClass =
+    "w-full rounded-lg border border-[#a78bfa] bg-[#181c2b] px-3 py-2.5 text-base text-[#ede9fe] focus:outline-none focus:ring-2 focus:ring-[#a78bfa]";
+
   return (
-    <div className="p-6 relative">
-      <div className="flex justify-between items-center mb-4">
+    <div className="relative mx-auto w-full max-w-5xl p-1 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-white">
           ΠΕΛΑΤΕΣ{" "}
           <span className="text-base text-gray-300">
@@ -238,113 +272,83 @@ const CustomersPage = () => {
           </span>
         </h1>
         <button
-          className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded flex items-center gap-2 shadow font-semibold"
+          className="flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2.5 font-semibold text-white shadow hover:bg-green-700"
           onClick={() => setAddMode((prev) => !prev)}
         >
-          <FaPlus /> Προσθήκη Πελάτη
+          {addMode ? <FaTimes /> : <FaPlus />}
+          <span>{addMode ? "Κλείσιμο" : "Προσθήκη"}</span>
         </button>
       </div>
-      {addMode && (
-     <form
-  onSubmit={handleAddSubmit}
-  className="flex flex-wrap items-end gap-4 bg-[#1e293b] border border-[#3b82f6] p-4 rounded-xl mb-6"
->
-  <input
-    type="text"
-    name="name"
-    placeholder="Όνομα"
-    value={addData.name}
-    onChange={handleAddChange}
-className="w-44 bg-[#181c2b] text-[#ede9fe] border border-[#a78bfa] px-3 py-2 rounded focus:outline-none focus:ring-2 focus:ring-[#a78bfa]"
-    autoFocus
-  />
-  <input
-    type="text"
-    name="phoneNumber"
-    placeholder="Τηλέφωνο"
-    value={addData.phoneNumber}
-    onChange={handleAddChange}
-className="w-44 bg-[#181c2b] text-[#ede9fe] border border-[#a78bfa] px-3 py-2 rounded focus:outline-none focus:ring-2 focus:ring-[#a78bfa]"
-  />
-  <Select
-    options={barberOptions}
-    placeholder="Επιλέξτε Barber"
-    value={barberOptions.find((option) => option.value === addData.barber)}
-    onChange={handleAddBarberChange}
-    className="w-44"
-    styles={{
-      control: (base, state) => ({
-        ...base,
-        backgroundColor: "#181c2b",
-        borderColor: "#a78bfa",
-        color: "#ede9fe",
-        borderRadius: "8px",
-        padding: "2px 0px",
-        fontSize: "15px",
-        boxShadow: state.isFocused ? "0 0 0 2px #a78bfa55" : undefined,
-      }),
-      menu: (base) => ({
-        ...base,
-        backgroundColor: "#161a23",
-        color: "#ede9fe",
-        borderRadius: "8px",
-      }),
-      option: (base, state) => ({
-        ...base,
-        backgroundColor: state.isFocused ? "#3b82f6" : "#161a23",
-        color: "#ede9fe",
-        padding: "10px",
-      }),
-      singleValue: (base) => ({
-        ...base,
-        color: "#ede9fe",
-      }),
-      placeholder: (base) => ({
-        ...base,
-        color: "#9ca3af",
-      }),
-      input: (base) => ({
-        ...base,
-        color: "#ede9fe",
-      }),
-    }}
-  />
-  <DatePicker
-    selected={addData.dateOfBirth ? new Date(addData.dateOfBirth) : null}
-    onChange={(date) =>
-      setAddData((prev) => ({
-        ...prev,
-        dateOfBirth: date ? date.toISOString().slice(0, 10) : "",
-      }))
-    }
-    dateFormat="dd/MM/yyyy"
-    placeholderText="Ημερ. Γέννησης"
-className="w-44 bg-[#181c2b] text-[#ede9fe] border border-[#a78bfa] px-3 py-2 rounded focus:outline-none focus:ring-2 focus:ring-[#a78bfa]"
-    calendarClassName="!bg-[#161a23] !text-[#ede9fe]"
-    locale="el"
-    yearDropdownItemNumber={100}
-    showYearDropdown
-    scrollableYearDropdown
-    maxDate={new Date()}
-  />
-  <button
-    type="submit"
-    disabled={adding}
-    className="bg-[#a78bfa] hover:bg-[#ede9fe] hover:text-[#161a23] text-[#161a23] font-bold px-6 py-2 rounded-lg shadow transition"
-    style={{ height: "44px" }}
-  >
-    {adding ? "Προσθήκη..." : "Αποθήκευση"}
-  </button>
-  <button
-    type="button"
-    onClick={() => setAddMode(false)}
-    className="bg-red-500 text-white px-3 py-2 rounded shadow font-semibold"
-    style={{ height: "44px" }}
-  >
-    <FaTimes />
-  </button>
-</form>
 
+      {addMode && (
+        <form
+          onSubmit={handleAddSubmit}
+          className="mb-6 grid grid-cols-1 gap-3 rounded-xl border border-[#3b82f6] bg-[#1e293b] p-4 sm:grid-cols-2 lg:grid-cols-4"
+        >
+          <input
+            type="text"
+            name="name"
+            placeholder="Όνομα"
+            value={addData.name}
+            onChange={handleAddChange}
+            className={fieldClass}
+            autoFocus
+          />
+          <input
+            type="tel"
+            name="phoneNumber"
+            placeholder="Τηλέφωνο"
+            value={addData.phoneNumber}
+            onChange={handleAddChange}
+            className={fieldClass}
+          />
+          <Select
+            options={barberOptions}
+            placeholder="Επιλέξτε Barber"
+            value={barberOptions.find((option) => option.value === addData.barber)}
+            onChange={handleAddBarberChange}
+            isSearchable={false}
+            menuPortalTarget={portalTarget}
+            styles={selectStyles({ control: { backgroundColor: "#181c2b", borderColor: "#a78bfa" } })}
+          />
+          <DatePicker
+            selected={addData.dateOfBirth ? new Date(addData.dateOfBirth) : null}
+            onChange={(date) =>
+              setAddData((prev) => ({
+                ...prev,
+                dateOfBirth: date ? date.toISOString().slice(0, 10) : "",
+              }))
+            }
+            dateFormat="dd/MM/yyyy"
+            placeholderText="Ημερ. Γέννησης"
+            className={fieldClass}
+            wrapperClassName="w-full"
+            calendarClassName="!bg-[#161a23] !text-[#ede9fe]"
+            locale="el"
+            yearDropdownItemNumber={100}
+            showYearDropdown
+            scrollableYearDropdown
+            maxDate={new Date()}
+            withPortal
+          />
+          <div className="flex gap-2 sm:col-span-2 lg:col-span-4">
+            <button
+              type="submit"
+              disabled={adding}
+              className="flex-1 rounded-lg bg-[#a78bfa] px-6 py-3 font-bold text-[#161a23] shadow transition hover:bg-[#ede9fe] sm:flex-none"
+            >
+              {adding ? "Προσθήκη..." : "Αποθήκευση"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setAddMode(false)}
+              className="rounded-lg bg-red-500 px-4 py-3 font-semibold text-white shadow"
+              aria-label="Ακύρωση"
+            >
+              <FaTimes />
+            </button>
+          </div>
+        </form>
       )}
 
       {isLoading ? (
@@ -353,7 +357,7 @@ className="w-44 bg-[#181c2b] text-[#ede9fe] border border-[#a78bfa] px-3 py-2 ro
         <p className="text-white">ΔΕΝ ΒΡΕΘΗΚΑΝ ΠΕΛΑΤΕΣ.</p>
       ) : (
         <div>
-          <div className="mb-4 w-full max-w-md">
+          <div className="mb-4 w-full sm:max-w-md">
             <Select
               options={customerOptions}
               placeholder="Αναζήτηση Πελάτη"
@@ -367,170 +371,108 @@ className="w-44 bg-[#181c2b] text-[#ede9fe] border border-[#a78bfa] px-3 py-2 ro
                   setTimeout(() => scrollToCustomerRow(option.value), 0);
                 }
               }}
-              styles={{
-                control: (base) => ({
-                  ...base,
-                  backgroundColor: "#1e293b",
-                  borderColor: "#3b82f6",
-                  color: "white",
-                  borderRadius: "8px",
-                  padding: "5px",
-                  fontSize: "14px",
-                }),
-                menu: (base) => ({
-                  ...base,
-                  backgroundColor: "#1e293b",
-                  color: "white",
-                  borderRadius: "8px",
-                }),
-                option: (base, state) => ({
-                  ...base,
-                  backgroundColor: state.isFocused ? "#3b82f6" : "#1e293b",
-                  color: "white",
-                  padding: "10px",
-                }),
-                singleValue: (base) => ({
-                  ...base,
-                  color: "white",
-                }),
-                placeholder: (base) => ({
-                  ...base,
-                  color: "#9ca3af",
-                }),
-                input: (base) => ({
-                  ...base,
-                  color: "white",
-                }),
-              }}
+              menuPortalTarget={portalTarget}
+              menuPosition="fixed"
+              maxMenuHeight={280}
+              noOptionsMessage={() => "Δεν βρέθηκε πελάτης"}
+              styles={selectStyles()}
             />
           </div>
-          <ul
-            className="space-y-2 overflow-y-auto"
-            style={{ maxHeight: "400px" }}
-          >
+          <ul className="max-h-[calc(100dvh-14rem)] space-y-1 overflow-y-auto overscroll-contain pr-1 sm:max-h-[60vh]">
             {customers.map((customer) => (
               <li
                 key={customer._id}
                 ref={(el) => {
                   if (el) customerRowRefs.current[customer._id] = el;
                 }}
-                className={`flex justify-between items-center border-b pb-2 ${customer.barberColor}`}
+                className={`flex items-center justify-between gap-2 border-b border-white/10 py-2 ${customer.barberColor}`}
               >
                 {editMode === customer._id ? (
-                  <div className="flex-grow" ref={editRef}>
+                  <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-2" ref={editRef}>
                     <input
                       type="text"
                       name="name"
                       value={editData.name}
                       onChange={handleEditChange}
-                      className="p-2 rounded border bg-white text-black"
+                      className={fieldClass}
+                      placeholder="Όνομα"
                     />
                     <input
-                      type="text"
+                      type="tel"
                       name="phoneNumber"
                       value={editData.phoneNumber}
                       onChange={handleEditChange}
-                      className="p-2 rounded border ml-2 bg-white text-black"
+                      className={fieldClass}
+                      placeholder="Τηλέφωνο"
                     />
                     <Select
                       options={barberOptions}
                       placeholder="Επιλέξτε Barber"
-                      value={barberOptions.find(
-                        (option) => option.value === editData.barber
-                      )}
+                      value={barberOptions.find((option) => option.value === editData.barber)}
                       onChange={handleBarberChange}
-                      styles={{
-                        control: (base) => ({
-                          ...base,
-                          backgroundColor: "#1e293b",
-                          color: "white",
-                          borderColor: "#3b82f6",
-                          borderRadius: "8px",
-                          padding: "5px",
-                          fontSize: "14px",
-                          width: "200px",
-                        }),
-                        menu: (base) => ({
-                          ...base,
-                          backgroundColor: "#1e293b",
-                          color: "white",
-                          borderRadius: "8px",
-                          width: "200px",
-                        }),
-                        option: (base, state) => ({
-                          ...base,
-                          backgroundColor: state.isFocused
-                            ? "#3b82f6"
-                            : "#1e293b",
-                          color: "white",
-                          padding: "10px",
-                        }),
-                        singleValue: (base) => ({
-                          ...base,
-                          color: "white",
-                        }),
-                        placeholder: (base) => ({
-                          ...base,
-                          color: "#9ca3af",
-                        }),
-                      }}
+                      isSearchable={false}
+                      menuPortalTarget={portalTarget}
+                      classNamePrefix="rs"
+                      styles={selectStyles()}
                     />
                     <DatePicker
-                      selected={
-                        editData.dateOfBirth
-                          ? new Date(editData.dateOfBirth)
-                          : null
-                      }
+                      selected={editData.dateOfBirth ? new Date(editData.dateOfBirth) : null}
                       onChange={(date) =>
                         setEditData((prev) => ({
                           ...prev,
-                          dateOfBirth: date
-                            ? date.toISOString().slice(0, 10)
-                            : "",
+                          dateOfBirth: date ? date.toISOString().slice(0, 10) : "",
                         }))
                       }
                       dateFormat="dd/MM/yyyy"
                       placeholderText="Ημερ. Γέννησης"
-                      className="w-44 bg-[#181c2b] text-[#ede9fe] border-b border-[#a78bfa] px-3 py-2 rounded"
+                      className={fieldClass}
+                      wrapperClassName="w-full"
                       calendarClassName="!bg-[#161a23] !text-[#ede9fe]"
                       locale="el"
                       yearDropdownItemNumber={100}
                       showYearDropdown
                       scrollableYearDropdown
                       maxDate={new Date()}
+                      withPortal
                     />
                     <button
                       onClick={() => handleEditSubmit(customer._id)}
-                      className="px-2 py-1 bg-green-500 text-white rounded"
+                      className="rounded-lg bg-green-500 px-4 py-2.5 font-semibold text-white sm:col-span-2 sm:justify-self-start"
                     >
                       ΑΠΟΘΗΚΕΥΣΗ
                     </button>
                   </div>
                 ) : (
-                  <div className="flex-grow">
-                    <span className="font-medium">{customer.name}</span>
-                    <span className="ml-4">{customer.phoneNumber}</span>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCustomerId(customer._id)}
+                    className="flex min-w-0 flex-1 flex-col text-left sm:flex-row sm:items-baseline sm:gap-4"
+                  >
+                    <span className="truncate font-medium">{customer.name}</span>
+                    <span className="truncate text-sm opacity-80 sm:text-base">{customer.phoneNumber}</span>
+                  </button>
                 )}
-                <div className="flex space-x-2">
+                <div className="flex shrink-0 items-center">
                   <button
                     onClick={() => handleEditClick(customer)}
-                    className="text-blue-500 hover:text-blue-700"
+                    className="flex h-10 w-10 items-center justify-center rounded-lg text-blue-500 hover:bg-white/5 hover:text-blue-400"
+                    aria-label="Επεξεργασία"
                   >
-                    <FaEdit size={20} />
+                    <FaEdit size={19} />
                   </button>
                   <button
                     onClick={() => setSelectedCustomerId(customer._id)}
-                    className="text-cyan-400 hover:text-cyan-600"
-                    title="View Details"
+                    className="flex h-10 w-10 items-center justify-center rounded-lg text-cyan-400 hover:bg-white/5 hover:text-cyan-300"
+                    aria-label="Προβολή"
                   >
-                    <FaEye size={20} />
+                    <FaEye size={19} />
                   </button>
                   <button
                     onClick={() => deleteCustomer(customer._id)}
-                    className="text-red-500 hover:text-red-700"
+                    className="flex h-10 w-10 items-center justify-center rounded-lg text-red-500 hover:bg-white/5 hover:text-red-400"
+                    aria-label="Διαγραφή"
                   >
-                    <FaTrash size={20} />
+                    <FaTrash size={18} />
                   </button>
                 </div>
               </li>
@@ -547,8 +489,7 @@ className="w-44 bg-[#181c2b] text-[#ede9fe] border border-[#a78bfa] px-3 py-2 ro
           }}
         />
       )}
-      <ToastContainer position="top-right" autoClose={2500} />
-
+      <ToastContainer position="top-center" autoClose={2500} />
     </div>
   );
 };
