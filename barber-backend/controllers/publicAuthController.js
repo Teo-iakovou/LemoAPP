@@ -31,6 +31,8 @@ const SIGNUP_OTP_TTL_MS = 10 * 60 * 1000; // code valid for 10 minutes
 const SIGNUP_OTP_RESEND_MS = 60 * 1000; // at most one SMS per minute per phone
 const SIGNUP_OTP_MAX_SENDS_PER_HOUR = 5;
 const SIGNUP_OTP_MAX_ATTEMPTS = 5; // wrong tries before the code is burned
+// Host of the public site, for SMS code autofill. Must be exactly the host the page runs on.
+const SIGNUP_OTP_DOMAIN = (process.env.PUBLIC_SITE_HOST || "lemobarbershop.com").trim();
 
 // Same key for "+357 96891124", "0035796891124" and "96891124", so the cooldown and
 // the code follow the phone, not the way it was typed.
@@ -105,9 +107,12 @@ const requestSignupOtp = async (req, res, next) => {
     doc.sendsInWindow += 1;
     await doc.save();
 
+    // Short on purpose: Greek text is sent as Unicode, where one SMS holds 70 characters.
+    // The last line is the standard origin-bound format: Android Chrome (WebOTP) reads the
+    // code straight into the page and iPhone offers it above the keyboard.
     const smsResult = await sendSMS(
       phoneNumber,
-      `Lemo Barbershop: ο κωδικός επιβεβαίωσης είναι ${otp}. Ισχύει για 10 λεπτά.`
+      `Κωδικός Lemo: ${otp} (ισχύει 10 λεπτά)\n\n@${SIGNUP_OTP_DOMAIN} #${otp}`
     );
     if (smsResult?.rateLimited) {
       // Not delivered: let them retry right away instead of waiting out the cooldown.
