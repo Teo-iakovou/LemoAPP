@@ -1336,13 +1336,17 @@ const getUpcomingAppointments = async (req, res) => {
       return res.status(scope.status).json({ message: scope.message });
     }
 
-    const startOfYesterday = moment()
-      .subtract(1, "day")
+    // The calendar opens with the last 7 days already loaded (it used to start
+    // at yesterday), counted in shop time. Older weeks: "Φόρτωσε Προηγούμενα".
+    const CALENDAR_PAST_DAYS = 7;
+    const calendarFrom = moment()
+      .tz("Europe/Athens")
+      .subtract(CALENDAR_PAST_DAYS, "days")
       .startOf("day")
       .toDate();
 
     const query = {
-      appointmentDateTime: { $gte: startOfYesterday },
+      appointmentDateTime: { $gte: calendarFrom },
       appointmentStatus: "confirmed",
       type: { $in: ["appointment", "break", "lock"] },
     };
