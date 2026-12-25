@@ -718,6 +718,7 @@ async function smsCampaignRequest(path, options = {}) {
   return data;
 }
 export const fetchSmsAudience = () => smsCampaignRequest("/audience");
+export const fetchSmsBalance = (refresh = false) => smsCampaignRequest(`/balance${refresh ? "?refresh=1" : ""}`);
 export const fetchSmsCampaigns = () => smsCampaignRequest("");
 export const fetchSmsCampaign = (id) => smsCampaignRequest(`/${id}`);
 export const sendSmsTest = (message, phone) =>

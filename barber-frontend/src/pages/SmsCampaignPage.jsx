@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fetchSmsAudience,
+  fetchSmsBalance,
   fetchSmsCampaigns,
   fetchSmsCampaign,
   startSmsCampaign,
@@ -23,18 +24,6 @@ const fmt = (v) =>
         minute: "2-digit",
       })
     : "";
-
-// Short on purpose: with Greek text one SMS holds 70 characters.
-function templates() {
-  const now = new Date();
-  const year = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
-  return [
-    { label: "🎄 Χριστούγεννα", text: "Καλά Χριστούγεννα από το Lemo Barbershop! 🎄" },
-    { label: "🎉 Πρωτοχρονιά", text: `Καλή Χρονιά! Ευτυχισμένο ${year} από το Lemo Barbershop 🎉` },
-    { label: "🎄🎉 Και τα δύο", text: `Καλά Χριστούγεννα & Ευτυχισμένο ${year} από το Lemo Barbershop!` },
-    { label: "🐣 Πάσχα", text: "Καλό Πάσχα & Χρόνια Πολλά από το Lemo Barbershop! 🐣" },
-  ];
-}
 
 const STATUS = {
   sending: { text: "Αποστολή σε εξέλιξη", cls: "text-sky-300" },
@@ -92,6 +81,8 @@ export default function SmsCampaignPage() {
   const [error, setError] = useState("");
   const [forbidden, setForbidden] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [balance, setBalance] = useState(null); // { available, balance, currency, checkedAt }
+  const [balanceBusy, setBalanceBusy] = useState(false);
   const [failures, setFailures] = useState({ id: null, items: [] });
   const pollRef = useRef(null);
 
@@ -116,6 +107,29 @@ export default function SmsCampaignPage() {
   useEffect(() => {
     loadAll().finally(() => setLoading(false));
   }, [loadAll]);
+
+  const loadBalance = useCallback(async (refresh = false) => {
+    setBalanceBusy(true);
+    try {
+      setBalance(await fetchSmsBalance(refresh));
+    } catch {
+      setBalance({ available: false });
+    } finally {
+      setBalanceBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadBalance(false);
+  }, [loadBalance]);
+
+  // When a send finishes, show the new balance.
+  const lastStatusRef = useRef(null);
+  useEffect(() => {
+    const s = campaigns[0]?.status;
+    if (lastStatusRef.current === "sending" && s && s !== "sending") loadBalance(true);
+    lastStatusRef.current = s || null;
+  }, [campaigns, loadBalance]);
 
   useEffect(() => {
     if (mode !== "selected" || allCustomers) return;
@@ -209,15 +223,47 @@ export default function SmsCampaignPage() {
             Γράψτε ένα μήνυμα και στείλτε το σε όλους ή σε όποιους πελάτες θέλετε.
           </p>
         </div>
-        <a
-          href="https://app.sms.to/app#/"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-sm text-gray-400 underline-offset-4 hover:text-white hover:underline"
-        >
-          Υπόλοιπο & ανανέωση στο sms.to ↗
-        </a>
       </div>
+
+      <section className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/10 bg-gradient-to-br from-[#a78bfa]/15 to-transparent px-4 py-3">
+        <div>
+          <div className="text-xs uppercase tracking-wider text-gray-400">Υπόλοιπο sms.to</div>
+          <div className="mt-0.5 text-2xl font-bold tabular-nums">
+            {balance === null ? (
+              <span className="text-gray-500">…</span>
+            ) : balance.available ? (
+              balance.balance.toLocaleString("el-GR", {
+                style: "currency",
+                currency: balance.currency || "EUR",
+              })
+            ) : (
+              <span className="text-base font-semibold text-gray-400">Μη διαθέσιμο</span>
+            )}
+          </div>
+          {balance?.available && balance.balance < 5 && (
+            <div className="mt-0.5 text-xs text-amber-300">Χαμηλό υπόλοιπο: κάντε ανανέωση πριν από μεγάλη αποστολή.</div>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => loadBalance(true)}
+            disabled={balanceBusy}
+            title="Ανανέωση υπολοίπου"
+            className="flex h-10 w-10 items-center justify-center rounded-lg border border-white/15 text-lg hover:bg-white/10 disabled:opacity-50"
+          >
+            <span className={balanceBusy ? "inline-block animate-spin" : ""}>↻</span>
+          </button>
+          <a
+            href="https://app.sms.to/app#/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-lg border border-white/15 px-3 py-2 text-sm text-gray-200 hover:bg-white/10"
+          >
+            Φόρτιση ↗
+          </a>
+        </div>
+      </section>
 
       {loading ? (
         <div className="py-10 text-center text-[#a78bfa]">Φόρτωση…</div>
@@ -352,20 +398,7 @@ export default function SmsCampaignPage() {
               </div>
             )}
 
-            <div className="mb-2 text-xs uppercase tracking-wider text-gray-400">Έτοιμα μηνύματα</div>
-            <div className="mb-4 flex flex-wrap gap-2">
-              {templates().map((tpl) => (
-                <button
-                  key={tpl.label}
-                  type="button"
-                  onClick={() => setMessage(tpl.text)}
-                  className="rounded-full border border-white/15 px-3 py-1.5 text-sm hover:border-[#a78bfa] hover:bg-[#a78bfa]/10"
-                >
-                  {tpl.label}
-                </button>
-              ))}
-            </div>
-
+            <div className="mb-2 text-xs uppercase tracking-wider text-gray-400">Μήνυμα</div>
             <textarea
               value={message}
               onChange={(e) => setMessage(e.target.value.slice(0, MAX_LENGTH))}

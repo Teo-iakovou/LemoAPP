@@ -17,6 +17,7 @@ const testLimiter = rateLimit({
   handler: (req, res) => res.status(429).json({ message: "Πολλές δοκιμές. Δοκιμάστε ξανά σε λίγο." }),
 });
 
+router.get("/balance", c.getBalance);
 router.get("/audience", c.getAudience);
 router.post("/test", testLimiter, c.sendTest);
 router.get("/", c.listCampaigns);

@@ -1,5 +1,6 @@
 "use strict";
 
+const axios = require("axios");
 const SmsCampaign = require("../models/smsCampaign");
 const SmsDelivery = require("../models/smsDelivery");
 const { sendSMS } = require("../utils/smsService");
@@ -41,6 +42,42 @@ function serialize(c) {
     lastError: c.lastError || "",
   };
 }
+
+// GET /api/sms-campaigns/balance — money left on the sms.to account.
+// sms.to documents GET https://auth.sms.to/api/balance with the same API key used to send.
+// Cached for a minute so the page can refresh it freely. The key never leaves the server.
+let balanceCache = { at: 0, value: null };
+const getBalance = async (req, res) => {
+  const fresh = req.query?.refresh === "1";
+  if (!fresh && balanceCache.value && Date.now() - balanceCache.at < 60 * 1000) {
+    return res.json(balanceCache.value);
+  }
+  const key = String(process.env.SMS_TO_API_KEY || "").trim();
+  if (!key) return res.json({ available: false, reason: "no-key" });
+  try {
+    const { data } = await axios.get("https://auth.sms.to/api/balance", {
+      headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+      timeout: 8000,
+    });
+    // Accept the usual shapes: { balance, currency } or nested under data.
+    const src = data?.data && typeof data.data === "object" ? data.data : data;
+    const amount = Number(src?.balance ?? src?.amount ?? src?.credits);
+    if (!Number.isFinite(amount)) {
+      return res.json({ available: false, reason: "unexpected-response" });
+    }
+    const value = {
+      available: true,
+      balance: Math.round(amount * 100) / 100,
+      currency: String(src?.currency || "EUR").toUpperCase(),
+      checkedAt: new Date().toISOString(),
+    };
+    balanceCache = { at: Date.now(), value };
+    res.json(value);
+  } catch (err) {
+    console.warn("sms.to balance check failed:", err?.response?.status || err.message);
+    res.json({ available: false, reason: "provider-error" });
+  }
+};
 
 // GET /api/sms-campaigns/audience — how many phones a send would reach.
 const getAudience = async (req, res, next) => {
@@ -190,6 +227,7 @@ const resumeCampaign = async (req, res, next) => {
 };
 
 module.exports = {
+  getBalance,
   getAudience,
   sendTest,
   createCampaign,
