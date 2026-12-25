@@ -25,12 +25,11 @@ function phoneKey(raw = "") {
   return digits;
 }
 
-// Every customer with a usable phone, one entry per phone.
-async function loadAudience() {
-  const customers = await Customer.find(
-    { phoneNumber: { $exists: true, $ne: null } },
-    { name: 1, phoneNumber: 1 }
-  ).lean();
+// Customers with a usable phone, one entry per phone: everyone, or only the picked ones.
+async function loadAudience(selection = null) {
+  const filter = { phoneNumber: { $exists: true, $ne: null } };
+  if (selection?.audience === "selected") filter._id = { $in: selection.customerIds || [] };
+  const customers = await Customer.find(filter, { name: 1, phoneNumber: 1 }).lean();
   const byKey = new Map();
   let invalid = 0;
   for (const c of customers) {
@@ -94,7 +93,7 @@ async function runCampaign(campaignId) {
     const campaign = await SmsCampaign.findById(id);
     if (!campaign) return;
 
-    const { recipients } = await loadAudience();
+    const { recipients } = await loadAudience(campaign);
     const alreadySent = new Set(
       (await SmsDelivery.find({ campaignId: id, status: "sent" }, { phoneKey: 1 }).lean()).map(
         (d) => d.phoneKey

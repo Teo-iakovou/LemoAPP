@@ -722,7 +722,10 @@ export const fetchSmsCampaigns = () => smsCampaignRequest("");
 export const fetchSmsCampaign = (id) => smsCampaignRequest(`/${id}`);
 export const sendSmsTest = (message, phone) =>
   smsCampaignRequest("/test", { method: "POST", body: JSON.stringify({ message, phone }) });
-export const startSmsCampaign = (message, expectedRecipients) =>
-  smsCampaignRequest("", { method: "POST", body: JSON.stringify({ message, expectedRecipients }) });
+export const startSmsCampaign = ({ message, audience = "all", customerIds = [], expectedRecipients }) =>
+  smsCampaignRequest("", {
+    method: "POST",
+    body: JSON.stringify({ message, audience, customerIds, expectedRecipients }),
+  });
 export const cancelSmsCampaign = (id) => smsCampaignRequest(`/${id}/cancel`, { method: "POST" });
 export const resumeSmsCampaign = (id) => smsCampaignRequest(`/${id}/resume`, { method: "POST" });

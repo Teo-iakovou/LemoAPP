@@ -7,6 +7,8 @@ const { smsSegments } = require("../utils/smsSegments");
 const worker = require("../services/smsCampaignWorker");
 
 const MAX_MESSAGE_LENGTH = 480;
+const MAX_SELECTED = 1000;
+const OBJECT_ID = /^[a-f0-9]{24}$/i;
 
 function cleanMessage(raw) {
   return String(raw || "").replace(/\r\n/g, "\n").trim();
@@ -26,6 +28,7 @@ function serialize(c) {
     id: String(c._id),
     message: c.message,
     parts: c.parts,
+    audience: c.audience || "all",
     status: c.status,
     running: worker.isRunning(c._id),
     total: c.total,
@@ -69,7 +72,7 @@ const sendTest = async (req, res, next) => {
   }
 };
 
-// POST /api/sms-campaigns { message, expectedRecipients } — start sending to everyone.
+// POST /api/sms-campaigns { message, audience: "all"|"selected", customerIds?, expectedRecipients }
 const createCampaign = async (req, res, next) => {
   try {
     const message = cleanMessage(req.body?.message);
@@ -81,22 +84,34 @@ const createCampaign = async (req, res, next) => {
       return res.status(409).json({ message: "Υπάρχει ήδη αποστολή σε εξέλιξη.", campaign: serialize(active) });
     }
 
-    // The confirm dialog showed a number; refuse if the list changed in between.
-    const { recipients } = await worker.loadAudience();
-    const expected = Number(req.body?.expectedRecipients);
-    if (!Number.isFinite(expected) || expected !== recipients.length) {
+    const audience = req.body?.audience === "selected" ? "selected" : "all";
+    let customerIds = [];
+    if (audience === "selected") {
+      customerIds = [...new Set((Array.isArray(req.body?.customerIds) ? req.body.customerIds : []).map(String))]
+        .filter((id) => OBJECT_ID.test(id));
+      if (!customerIds.length) return res.status(400).json({ message: "Διαλέξτε τουλάχιστον έναν πελάτη." });
+      if (customerIds.length > MAX_SELECTED) {
+        return res.status(400).json({ message: `Μέχρι ${MAX_SELECTED} επιλεγμένοι πελάτες.` });
+      }
+    }
+
+    const { recipients } = await worker.loadAudience({ audience, customerIds });
+    if (!recipients.length) {
+      return res.status(400).json({ message: "Δεν βρέθηκε κινητό για τους παραλήπτες." });
+    }
+    // "All": the confirm dialog showed a number; refuse if the list changed in between.
+    if (audience === "all" && Number(req.body?.expectedRecipients) !== recipients.length) {
       return res.status(409).json({
         message: "Ο αριθμός πελατών άλλαξε. Ελέγξτε ξανά και επιβεβαιώστε.",
         recipients: recipients.length,
       });
     }
-    if (!recipients.length) {
-      return res.status(400).json({ message: "Δεν υπάρχουν πελάτες με κινητό." });
-    }
 
     const campaign = await SmsCampaign.create({
       message,
       parts: smsSegments(message).parts,
+      audience,
+      customerIds,
       status: "sending",
       total: recipients.length,
       createdByUserId: req.user?._id,

@@ -5,6 +5,8 @@ const smsCampaignSchema = new mongoose.Schema(
   {
     message: { type: String, required: true, trim: true },
     parts: { type: Number, default: 1 }, // SMS per recipient
+    audience: { type: String, enum: ["all", "selected"], default: "all" },
+    customerIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Customer" }], // when "selected"
     status: {
       type: String,
       enum: ["sending", "done", "cancelled", "interrupted"],

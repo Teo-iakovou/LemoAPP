@@ -3,8 +3,8 @@ import {
   fetchSmsAudience,
   fetchSmsCampaigns,
   fetchSmsCampaign,
-  sendSmsTest,
   startSmsCampaign,
+  fetchCustomers,
   cancelSmsCampaign,
   resumeSmsCampaign,
 } from "../utils/api";
@@ -82,8 +82,10 @@ export default function SmsCampaignPage() {
   const [audience, setAudience] = useState(null);
   const [campaigns, setCampaigns] = useState([]);
   const [message, setMessage] = useState("");
-  const [testPhone, setTestPhone] = useState("");
-  const [testState, setTestState] = useState({ busy: false, msg: "", ok: false });
+  const [mode, setMode] = useState("all"); // "all" | "selected"
+  const [allCustomers, setAllCustomers] = useState(null);
+  const [picked, setPicked] = useState([]); // [{ _id, name, phoneNumber }]
+  const [search, setSearch] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirmChecked, setConfirmChecked] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -94,7 +96,7 @@ export default function SmsCampaignPage() {
   const pollRef = useRef(null);
 
   const seg = useMemo(() => smsSegments(message), [message]);
-  const recipients = audience?.recipients || 0;
+  const recipients = mode === "all" ? audience?.recipients || 0 : picked.length;
   const totalSms = recipients * (seg.parts || 0);
   const active = campaigns.find((c) => c.status === "sending");
   const latest = campaigns[0];
@@ -114,6 +116,31 @@ export default function SmsCampaignPage() {
   useEffect(() => {
     loadAll().finally(() => setLoading(false));
   }, [loadAll]);
+
+  useEffect(() => {
+    if (mode !== "selected" || allCustomers) return;
+    fetchCustomers().then((list) =>
+      setAllCustomers(
+        (Array.isArray(list) ? list : [])
+          .filter((c) => c?._id && c?.phoneNumber)
+          .map((c) => ({ _id: c._id, name: c.name || "", phoneNumber: String(c.phoneNumber) }))
+      )
+    );
+  }, [mode, allCustomers]);
+
+  const matches = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q || !allCustomers) return [];
+    const digits = q.replace(/\D+/g, "");
+    const pickedIds = new Set(picked.map((p) => p._id));
+    return allCustomers
+      .filter(
+        (c) =>
+          !pickedIds.has(c._id) &&
+          (c.name.toLowerCase().includes(q) || (digits.length >= 3 && c.phoneNumber.replace(/\D+/g, "").includes(digits)))
+      )
+      .slice(0, 8);
+  }, [search, allCustomers, picked]);
 
   // Live progress while a send is running.
   useEffect(() => {
@@ -136,27 +163,19 @@ export default function SmsCampaignPage() {
     } catch {}
   };
 
-  const doTest = async () => {
-    setTestState({ busy: true, msg: "", ok: false });
-    try {
-      const res = await sendSmsTest(message, testPhone);
-      setTestState({
-        busy: false,
-        ok: true,
-        msg: res.simulated ? "Δοκιμαστική λειτουργία: δεν στάλθηκε πραγματικό SMS." : "Στάλθηκε! Δείτε το κινητό σας.",
-      });
-    } catch (e) {
-      setTestState({ busy: false, ok: false, msg: e.message || "Αποτυχία." });
-    }
-  };
-
   const doSend = async () => {
     setStarting(true);
     setError("");
     try {
-      await startSmsCampaign(message, recipients);
+      await startSmsCampaign({
+        message,
+        audience: mode,
+        customerIds: mode === "selected" ? picked.map((p) => p._id) : [],
+        expectedRecipients: recipients,
+      });
       setConfirmOpen(false);
       setConfirmChecked(false);
+      if (mode === "selected") setPicked([]);
       await loadAll();
     } catch (e) {
       setError(e.message || "Αποτυχία.");
@@ -187,7 +206,7 @@ export default function SmsCampaignPage() {
         <div>
           <h1 className="text-2xl font-bold">ΜΑΖΙΚΑ SMS</h1>
           <p className="mt-1 text-sm text-gray-300">
-            Ευχές ή ανακοινώσεις σε όλους τους πελάτες με κινητό, κατευθείαν από εδώ.
+            Γράψτε ένα μήνυμα και στείλτε το σε όλους ή σε όποιους πελάτες θέλετε.
           </p>
         </div>
         <a
@@ -261,10 +280,77 @@ export default function SmsCampaignPage() {
 
           {/* Compose */}
           <section className="rounded-2xl border border-white/10 bg-[#161a23] p-4 sm:p-5">
-            <div className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-white/5 px-4 py-3">
-              <span className="text-sm text-gray-300">Παραλήπτες</span>
-              <span className="text-xl font-bold tabular-nums">{recipients}</span>
+            <div className="mb-2 text-xs uppercase tracking-wider text-gray-400">Σε ποιους</div>
+            <div className="mb-3 grid grid-cols-2 gap-2">
+              {[
+                ["all", `Όλοι οι πελάτες (${audience?.recipients || 0})`],
+                ["selected", "Επιλεγμένοι πελάτες"],
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setMode(value)}
+                  className={`rounded-xl border px-3 py-2.5 text-sm font-semibold transition ${
+                    mode === value
+                      ? "border-[#a78bfa] bg-[#a78bfa]/20 text-white"
+                      : "border-white/15 text-gray-300 hover:bg-white/10"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
+
+            {mode === "selected" && (
+              <div className="mb-4">
+                {picked.length > 0 && (
+                  <div className="mb-2 flex flex-wrap gap-2">
+                    {picked.map((p) => (
+                      <span key={p._id} className="inline-flex items-center gap-1.5 rounded-full bg-[#a78bfa]/20 py-1 pl-3 pr-1 text-sm">
+                        {p.name || p.phoneNumber}
+                        <button
+                          type="button"
+                          aria-label={`Αφαίρεση ${p.name}`}
+                          onClick={() => setPicked((prev) => prev.filter((x) => x._id !== p._id))}
+                          className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-white/15"
+                        >
+                          ✕
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="relative">
+                  <input
+                    type="search"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder={allCustomers ? "Αναζήτηση πελάτη (όνομα ή κινητό)…" : "Φόρτωση πελατών…"}
+                    disabled={!allCustomers}
+                    className="w-full rounded-xl border border-white/15 bg-[#0f1219] px-4 py-3 text-base text-white placeholder:text-gray-500 focus:border-[#a78bfa] focus:outline-none"
+                  />
+                  {matches.length > 0 && (
+                    <ul className="absolute left-0 right-0 top-full z-20 mt-1 max-h-72 overflow-y-auto rounded-xl border border-white/10 bg-[#1d2230] shadow-2xl">
+                      {matches.map((c) => (
+                        <li key={c._id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPicked((prev) => [...prev, c]);
+                              setSearch("");
+                            }}
+                            className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-white/10"
+                          >
+                            <span className="truncate">{c.name || "—"}</span>
+                            <span className="shrink-0 text-sm text-gray-400">{c.phoneNumber}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            )}
 
             <div className="mb-2 text-xs uppercase tracking-wider text-gray-400">Έτοιμα μηνύματα</div>
             <div className="mb-4 flex flex-wrap gap-2">
@@ -308,32 +394,6 @@ export default function SmsCampaignPage() {
               <PhoneBubble text={message} />
             </div>
 
-            {/* Test */}
-            <div className="mt-4 rounded-xl border border-white/10 p-3">
-              <div className="mb-2 text-sm font-semibold">Δοκιμή πρώτα σε εσάς</div>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  type="tel"
-                  inputMode="tel"
-                  value={testPhone}
-                  onChange={(e) => setTestPhone(e.target.value)}
-                  placeholder="Το κινητό σας"
-                  className="min-w-0 flex-1 rounded-lg border border-white/15 bg-[#0f1219] px-3 py-2.5 text-base text-white placeholder:text-gray-500 focus:border-[#a78bfa] focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={doTest}
-                  disabled={!message.trim() || !testPhone.trim() || testState.busy}
-                  className="rounded-lg border border-white/20 px-4 py-2.5 text-sm font-semibold hover:bg-white/10 disabled:opacity-50"
-                >
-                  {testState.busy ? "Αποστολή…" : "Στείλε δοκιμή"}
-                </button>
-              </div>
-              {testState.msg && (
-                <p className={`mt-2 text-sm ${testState.ok ? "text-emerald-300" : "text-rose-300"}`}>{testState.msg}</p>
-              )}
-            </div>
-
             {error && <p className="mt-4 rounded-lg bg-rose-500/10 px-3 py-2 text-sm text-rose-200">{error}</p>}
 
             <button
@@ -342,7 +402,13 @@ export default function SmsCampaignPage() {
               disabled={!canSend}
               className="mt-5 flex h-12 w-full items-center justify-center rounded-xl bg-[#a78bfa] text-base font-bold text-black transition hover:bg-[#b9a3fb] disabled:cursor-not-allowed disabled:opacity-40"
             >
-              {active ? "Περιμένετε να τελειώσει η τρέχουσα αποστολή" : `Αποστολή σε ${recipients} πελάτες`}
+              {active
+                ? "Περιμένετε να τελειώσει η τρέχουσα αποστολή"
+                : mode === "selected" && picked.length === 1
+                ? `Αποστολή σε ${picked[0].name || picked[0].phoneNumber}`
+                : mode === "selected" && !picked.length
+                ? "Διαλέξτε πελάτες"
+                : `Αποστολή σε ${recipients} πελάτες`}
             </button>
           </section>
 
@@ -362,6 +428,7 @@ export default function SmsCampaignPage() {
                     </div>
                     <p className="mt-1 line-clamp-2 text-sm">«{c.message}»</p>
                     <p className="mt-1 text-xs text-gray-400">
+                      {c.audience === "selected" ? "Επιλεγμένοι · " : "Όλοι · "}
                       {c.sent}/{c.total} στάλθηκαν{c.failed ? ` · ${c.failed} απέτυχαν` : ""} · {c.parts} SMS/πελάτη
                       {c.simulated ? " · δοκιμαστικά" : ""}
                     </p>
@@ -379,7 +446,9 @@ export default function SmsCampaignPage() {
           <div className="max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-3xl border border-white/10 bg-[#161a23] p-5 shadow-2xl sm:rounded-3xl">
             <h3 className="text-lg font-bold">Επιβεβαίωση αποστολής</h3>
             <p className="mt-1 text-sm text-gray-300">
-              Το μήνυμα θα σταλεί <b>τώρα</b> σε <b>{recipients}</b> πελάτες ({totalSms} SMS συνολικά). Δεν αναιρείται.
+              Το μήνυμα θα σταλεί <b>τώρα</b> σε{" "}
+              <b>{mode === "selected" && picked.length === 1 ? picked[0].name || picked[0].phoneNumber : `${recipients} πελάτες`}</b>{" "}
+              ({totalSms} SMS συνολικά). Δεν αναιρείται.
             </p>
             <div className="mt-4">
               <PhoneBubble text={message} />
@@ -391,7 +460,10 @@ export default function SmsCampaignPage() {
                 onChange={(e) => setConfirmChecked(e.target.checked)}
                 className="mt-0.5 h-5 w-5 accent-[#a78bfa]"
               />
-              <span>Ναι, να σταλεί σε {recipients} πελάτες.</span>
+              <span>
+                Ναι, να σταλεί{" "}
+                {mode === "selected" && picked.length === 1 ? `στον/στην ${picked[0].name || picked[0].phoneNumber}` : `σε ${recipients} πελάτες`}.
+              </span>
             </label>
             <div className="mt-4 grid grid-cols-2 gap-3">
               <button
