@@ -65,11 +65,21 @@ async function broadcastChristmasSMS() {
     }
 
     try {
-      await sendSMS(recipient, CHRISTMAS_MESSAGE);
+      const result = await sendSMS(recipient, CHRISTMAS_MESSAGE);
+      // 429: NOT delivered. sendSMS returns this instead of throwing, so stamping
+      // lastChristmasSMS here would skip the customer on every re-run.
+      if (result?.rateLimited) {
+        stats.failed += 1;
+        stats.errors.push({ customerId: customer._id, name: customer.name, phoneNumber: recipient, reason: "rate limited (429)" });
+        console.warn(`⏳ Rate limited for ${customer.name || recipient}: not marked sent, re-run to retry`);
+        await new Promise((r) => setTimeout(r, 5000));
+        continue;
+      }
       customer.lastChristmasSMS = new Date();
       await customer.save();
       stats.sent += 1;
       console.log(`✅ SMS sent to ${customer.name || recipient}`);
+      await new Promise((r) => setTimeout(r, 250)); // pace: ~4/s, avoids sms.to 429
     } catch (err) {
       stats.failed += 1;
       stats.errors.push({

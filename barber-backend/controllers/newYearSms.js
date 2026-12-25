@@ -2,8 +2,10 @@ const moment = require("moment-timezone");
 const Customer = require("../models/customer");
 const { sendSMS } = require("../utils/smsService");
 
-const NEW_YEAR_MESSAGE =
-  "Η ομάδα του Lemobarbershop σας εύχεται Καλή Χρονιά! Σας ευχαριστούμε και σας περιμένουμε ξανά μέσα στο 2026.🎉";
+// The year comes from the date of sending: it used to be typed in ("…μέσα στο 2026"),
+// which would have greeted everyone with last year's number on 1/1/2027.
+const newYearMessage = (year) =>
+  `Η ομάδα του Lemobarbershop σας εύχεται Καλή Χρονιά! Σας ευχαριστούμε και σας περιμένουμε ξανά μέσα στο ${year}.🎉`;
 
 /**
  * Broadcast the New Year greeting to every customer once per year.
@@ -16,6 +18,9 @@ const sendNewYearSMS = async ({ force = false } = {}) => {
   const month = nowAthens.month() + 1; // zero-based
   const currentYear = nowAthens.year();
   const timestamp = nowAthens.format("YYYY-MM-DD HH:mm:ss");
+  // Run on 1/1 → that year. Forced in late December → the year about to start.
+  const greetingYear = month === 12 ? currentYear + 1 : currentYear;
+  const NEW_YEAR_MESSAGE = newYearMessage(greetingYear);
 
   if (!force && (day !== 1 || month !== 1)) {
     console.log(

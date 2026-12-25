@@ -701,3 +701,28 @@ export const fetchBarberPrice = async (barberGreek) => {
     return 15;
   }
 };
+
+// ---- Μαζικά SMS (owner-only) ----
+async function smsCampaignRequest(path, options = {}) {
+  const res = await apiFetch(`${API_BASE_URL}/sms-campaigns${path}`, {
+    ...options,
+    headers: { "Content-Type": "application/json", ...(options.headers || {}) },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data?.message || "Αποτυχία.");
+    err.status = res.status;
+    err.data = data;
+    throw err;
+  }
+  return data;
+}
+export const fetchSmsAudience = () => smsCampaignRequest("/audience");
+export const fetchSmsCampaigns = () => smsCampaignRequest("");
+export const fetchSmsCampaign = (id) => smsCampaignRequest(`/${id}`);
+export const sendSmsTest = (message, phone) =>
+  smsCampaignRequest("/test", { method: "POST", body: JSON.stringify({ message, phone }) });
+export const startSmsCampaign = (message, expectedRecipients) =>
+  smsCampaignRequest("", { method: "POST", body: JSON.stringify({ message, expectedRecipients }) });
+export const cancelSmsCampaign = (id) => smsCampaignRequest(`/${id}/cancel`, { method: "POST" });
+export const resumeSmsCampaign = (id) => smsCampaignRequest(`/${id}/resume`, { method: "POST" });

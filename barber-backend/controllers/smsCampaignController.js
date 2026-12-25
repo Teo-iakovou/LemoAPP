@@ -1,0 +1,186 @@
+"use strict";
+
+const SmsCampaign = require("../models/smsCampaign");
+const SmsDelivery = require("../models/smsDelivery");
+const { sendSMS } = require("../utils/smsService");
+const { smsSegments } = require("../utils/smsSegments");
+const worker = require("../services/smsCampaignWorker");
+
+const MAX_MESSAGE_LENGTH = 480;
+
+function cleanMessage(raw) {
+  return String(raw || "").replace(/\r\n/g, "\n").trim();
+}
+
+function validateMessage(message) {
+  if (!message) return "Γράψτε το μήνυμα.";
+  if (message.length > MAX_MESSAGE_LENGTH) {
+    return `Το μήνυμα είναι πολύ μεγάλο (μέγιστο ${MAX_MESSAGE_LENGTH} χαρακτήρες).`;
+  }
+  return null;
+}
+
+function serialize(c) {
+  if (!c) return null;
+  return {
+    id: String(c._id),
+    message: c.message,
+    parts: c.parts,
+    status: c.status,
+    running: worker.isRunning(c._id),
+    total: c.total,
+    sent: c.sent,
+    failed: c.failed,
+    simulated: Boolean(c.simulated),
+    createdByName: c.createdByName,
+    startedAt: c.startedAt,
+    finishedAt: c.finishedAt,
+    lastError: c.lastError || "",
+  };
+}
+
+// GET /api/sms-campaigns/audience — how many phones a send would reach.
+const getAudience = async (req, res, next) => {
+  try {
+    const { recipients, totalCustomers, duplicates, invalid } = await worker.loadAudience();
+    res.json({ recipients: recipients.length, totalCustomers, duplicates, invalid });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// POST /api/sms-campaigns/test { message, phone } — one SMS to check how it looks.
+const sendTest = async (req, res, next) => {
+  try {
+    const message = cleanMessage(req.body?.message);
+    const error = validateMessage(message);
+    if (error) return res.status(400).json({ message: error });
+    const phone = String(req.body?.phone || "").trim();
+    if (worker.phoneKey(phone).length < 8) {
+      return res.status(400).json({ message: "Γράψτε ένα έγκυρο κινητό για τη δοκιμή." });
+    }
+    const result = await sendSMS(phone, message, { smsType: "campaign-test" });
+    if (result?.rateLimited) {
+      return res.status(429).json({ message: "Πολλές αποστολές μαζί. Δοκιμάστε ξανά σε λίγο." });
+    }
+    res.json({ ok: true, simulated: Boolean(result?.simulated) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// POST /api/sms-campaigns { message, expectedRecipients } — start sending to everyone.
+const createCampaign = async (req, res, next) => {
+  try {
+    const message = cleanMessage(req.body?.message);
+    const error = validateMessage(message);
+    if (error) return res.status(400).json({ message: error });
+
+    const active = await SmsCampaign.findOne({ status: "sending" }).lean();
+    if (active) {
+      return res.status(409).json({ message: "Υπάρχει ήδη αποστολή σε εξέλιξη.", campaign: serialize(active) });
+    }
+
+    // The confirm dialog showed a number; refuse if the list changed in between.
+    const { recipients } = await worker.loadAudience();
+    const expected = Number(req.body?.expectedRecipients);
+    if (!Number.isFinite(expected) || expected !== recipients.length) {
+      return res.status(409).json({
+        message: "Ο αριθμός πελατών άλλαξε. Ελέγξτε ξανά και επιβεβαιώστε.",
+        recipients: recipients.length,
+      });
+    }
+    if (!recipients.length) {
+      return res.status(400).json({ message: "Δεν υπάρχουν πελάτες με κινητό." });
+    }
+
+    const campaign = await SmsCampaign.create({
+      message,
+      parts: smsSegments(message).parts,
+      status: "sending",
+      total: recipients.length,
+      createdByUserId: req.user?._id,
+      createdByName: req.user?.name || req.user?.username || "",
+    });
+    worker.startCampaign(campaign._id);
+    res.status(201).json({ campaign: serialize(campaign) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// GET /api/sms-campaigns — latest sends.
+const listCampaigns = async (req, res, next) => {
+  try {
+    const items = await SmsCampaign.find({}).sort({ createdAt: -1 }).limit(15).lean();
+    res.json({ campaigns: items.map(serialize) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// GET /api/sms-campaigns/:id — progress + who failed.
+const getCampaign = async (req, res, next) => {
+  try {
+    const c = await SmsCampaign.findById(req.params.id).lean();
+    if (!c) return res.status(404).json({ message: "Δεν βρέθηκε." });
+    const failures = await SmsDelivery.find(
+      { campaignId: c._id, status: "failed" },
+      { customerName: 1, phoneNumber: 1, error: 1 }
+    )
+      .limit(50)
+      .lean();
+    res.json({
+      campaign: serialize(c),
+      failures: failures.map((f) => ({ name: f.customerName, phone: f.phoneNumber, error: f.error })),
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// POST /api/sms-campaigns/:id/cancel
+const cancelCampaign = async (req, res, next) => {
+  try {
+    const c = await SmsCampaign.findById(req.params.id);
+    if (!c) return res.status(404).json({ message: "Δεν βρέθηκε." });
+    if (!worker.requestCancel(c._id) && c.status === "sending") {
+      c.status = "cancelled";
+      c.finishedAt = new Date();
+      await c.save();
+    }
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// POST /api/sms-campaigns/:id/resume — finish an interrupted/cancelled send and retry
+// failures. Phones already sent are skipped (unique delivery per phone).
+const resumeCampaign = async (req, res, next) => {
+  try {
+    const c = await SmsCampaign.findById(req.params.id);
+    if (!c) return res.status(404).json({ message: "Δεν βρέθηκε." });
+    if (worker.isRunning(c._id)) return res.json({ campaign: serialize(c) });
+    const other = await SmsCampaign.findOne({ status: "sending", _id: { $ne: c._id } }).lean();
+    if (other) return res.status(409).json({ message: "Υπάρχει άλλη αποστολή σε εξέλιξη." });
+    c.status = "sending";
+    c.lastError = "";
+    await c.save();
+    worker.startCampaign(c._id);
+    res.json({ campaign: serialize(c) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+module.exports = {
+  getAudience,
+  sendTest,
+  createCampaign,
+  listCampaigns,
+  getCampaign,
+  cancelCampaign,
+  resumeCampaign,
+  MAX_MESSAGE_LENGTH,
+};

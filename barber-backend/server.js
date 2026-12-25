@@ -25,6 +25,8 @@ const autoCustomerRoutes = require("./routes/autoCustomerRoutes");
 const publicBookingSettingsRoutes = require("./routes/publicBookingSettingsRoutes");
 const cancellationRoutes = require("./routes/cancellationRoutes");
 const debtRoutes = require("./routes/debtRoutes");
+const smsCampaignRoutes = require("./routes/smsCampaignRoutes");
+const { markInterruptedOnBoot } = require("./services/smsCampaignWorker");
 const errorHandler = require("./middlewares/errorHandler");
 const helmet = require("helmet");
 dotenv.config();
@@ -104,6 +106,9 @@ app.use("/api/public-auth", publicAuthRoutes);
 app.use("/api/public-settings", publicBookingSettingsRoutes);
 app.use("/api/cancellations", cancellationRoutes);
 app.use("/api/debts", debtRoutes);
+app.use("/api/sms-campaigns", smsCampaignRoutes);
+// A bulk SMS that was mid-send when the server stopped is shown as "interrupted".
+markInterruptedOnBoot().catch((err) => console.error("SMS campaign boot check failed:", err.message));
 app.use("/api", availabilityRoutes);
 // Minimal public services endpoint to support direct frontend calls
 app.get("/api/services", (req, res) => {
@@ -180,7 +185,8 @@ if (process.env.NODE_ENV === "production") {
 }
 
 // TEMPORARY TEST ROUTE for triggering birthday SMS
-app.get("/api/test-birthday-sms", async (req, res) => {
+// Was open to anyone on the internet; now owners only.
+app.get("/api/test-birthday-sms", require("./middlewares/requireUser"), require("./middlewares/requireOwner"), async (req, res) => {
   try {
     await sendBirthdaySMS();
     res.status(200).json({ message: "✅ Birthday SMS check triggered" });

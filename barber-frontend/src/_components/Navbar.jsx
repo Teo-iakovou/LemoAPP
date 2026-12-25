@@ -118,10 +118,6 @@ const Navbar = ({ isAuth, role, onLogout, calendarDark, onToggleCalendarDark }) 
     });
   };
 
-  const handleRedirectToSmsTo = () => {
-    window.open("https://app.sms.to/app#/", "_blank");
-  };
-
   return (
     <nav className="fixed top-0 left-0 w-full bg-purple-950 flex items-center justify-between px-3 md:px-6 py-3 shadow-md z-[1200] overflow-visible">
       {/* Logo */}
@@ -188,13 +184,13 @@ const Navbar = ({ isAuth, role, onLogout, calendarDark, onToggleCalendarDark }) 
                 </Link>
               </li>
               <li>
-                <button
-                  onClick={handleRedirectToSmsTo}
+                <Link
+                  to="/sms"
                   className="hover:text-blue-500 transition-colors duration-300 text-white"
-                  title="SMS.to"
+                  title="Μαζικά SMS"
                 >
                   <FaSms />
-                </button>
+                </Link>
               </li>
               <li>
                 <Link
@@ -336,15 +332,13 @@ const Navbar = ({ isAuth, role, onLogout, calendarDark, onToggleCalendarDark }) 
                   >
                     ΣΗΜΕΙΩΣΕΙΣ
                   </Link>
-                  <button
-                    onClick={() => {
-                      handleRedirectToSmsTo();
-                      setIsDropdownOpen(false);
-                    }}
-                    className="w-full text-left px-4 py-2 text-gray-700 hover:bg-gray-100 rounded"
+                  <Link
+                    to="/sms"
+                    className="block px-4 py-2 text-gray-700 hover:bg-gray-100 rounded"
+                    onClick={() => setIsDropdownOpen(false)}
                   >
-                    SMS.TO
-                  </button>
+                    ΜΑΖΙΚΑ SMS
+                  </Link>
                   <Link
                     to="/sms-status"
                     className="block px-4 py-2 text-gray-700 hover:bg-gray-100 rounded"
