@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 // Mobile-first date & time picker for the appointment form. Everything is inline (no
 // portal, no keyboard): a summary row that opens a panel with a week strip (‹ ›, or a
@@ -45,6 +45,16 @@ export default function DateTimeField({ value, onChange, duration, hideTime = fa
   const [monthView, setMonthView] = useState(false);
   const [monthCursor, setMonthCursor] = useState(() => new Date(current.getFullYear(), current.getMonth(), 1));
   const today = new Date();
+  const panelRef = useRef(null);
+
+  // Bring the opened panel into view inside the (scrolling) form.
+  useEffect(() => {
+    if (!open) return;
+    const id = requestAnimationFrame(() =>
+      panelRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
+    );
+    return () => cancelAnimationFrame(id);
+  }, [open]);
 
   // Keep the strip on the selected week when the value changes from outside.
   useEffect(() => {
@@ -121,7 +131,7 @@ export default function DateTimeField({ value, onChange, duration, hideTime = fa
       </button>
 
       {open && (
-        <div className="mt-2 rounded-2xl border border-purple-700/70 bg-[#13141f] p-3">
+        <div ref={panelRef} className="mt-2 scroll-mt-2 rounded-2xl border border-purple-700/70 bg-[#13141f] p-3">
           {/* Day */}
           <div className="mb-2 flex items-center justify-between gap-2">
             <button

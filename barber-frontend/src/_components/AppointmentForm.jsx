@@ -38,6 +38,7 @@ function AppointmentForm({
   customers = [],
 }) {
   const formRef = useRef(null);
+  const backdropPressRef = useRef(false);
   const MySwal = withReactContent(Swal);
 
   const { register, handleSubmit, reset, setValue, control } = useForm({
@@ -302,9 +303,15 @@ const handleCustomerSelect = (e) => {
   return (
     <div
       className="fixed inset-0 z-[1400] flex items-start sm:items-center justify-center bg-black/50 px-2 sm:px-3 py-3 sm:py-6 overflow-y-auto overscroll-contain"
+      // Close on a full click (press AND release) on the dark backdrop itself. Closing on
+      // the press let the release land on the calendar underneath, which opened a new
+      // "new appointment" form at that slot.
       onMouseDown={(e) => {
-        // Only a press on the dark backdrop itself closes the form.
-        if (e.target === e.currentTarget) onClose();
+        backdropPressRef.current = e.target === e.currentTarget;
+      }}
+      onClick={(e) => {
+        if (backdropPressRef.current && e.target === e.currentTarget) onClose();
+        backdropPressRef.current = false;
       }}
     >
       <div
@@ -729,15 +736,16 @@ const handleCustomerSelect = (e) => {
 
 
 
-          {/* Buttons */}
-          <div className="sticky bottom-0 z-10 mt-4 -mx-1 rounded-xl border border-purple-900/60 bg-[#17182a]/95 p-1 backdrop-blur-sm">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-              <button type="submit" className={`${primary} w-full sm:w-auto`}>
+          {/* Buttons — one compact row, also on phones: stacked full-width buttons in a
+              sticky bar took about a third of the screen and hid the fields behind it. */}
+          <div className="sticky bottom-0 z-10 mt-4 -mx-1 rounded-xl border border-purple-900/60 bg-[#17182a]/95 p-1.5 backdrop-blur-sm">
+            <div className="flex items-center gap-2">
+              <button type="submit" className="h-11 flex-1 rounded-xl bg-purple-600 px-4 text-base font-bold text-white transition hover:bg-purple-700">
                 {isEditing ? "Ενημέρωση" : "Προσθήκη"}
               </button>
               <button
                 type="button"
-                className={`${secondary} w-full sm:w-auto`}
+                className="h-11 rounded-xl bg-gray-200 px-4 text-base font-bold text-gray-900 transition hover:bg-gray-300"
                 onClick={onClose}
               >
                 Άκυρο
@@ -745,10 +753,13 @@ const handleCustomerSelect = (e) => {
               {isEditing && onDelete && (
                 <button
                   type="button"
-                  className={`${deleteBtn} w-full sm:w-auto sm:ml-auto`}
+                  className="h-11 rounded-xl bg-red-600 px-3 text-base font-bold text-white transition hover:bg-red-700"
                   onClick={handleDelete}
+                  aria-label="Διαγραφή"
+                  title="Διαγραφή"
                 >
-                  Διαγραφή
+                  <span className="sm:hidden">🗑</span>
+                  <span className="hidden sm:inline">Διαγραφή</span>
                 </button>
               )}
             </div>
