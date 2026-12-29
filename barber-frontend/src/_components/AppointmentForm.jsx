@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, forwardRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useForm, Controller } from "react-hook-form";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css"; 
@@ -9,16 +9,9 @@ import Swal from "sweetalert2";
 import withReactContent from "sweetalert2-react-content";
 import { getCustomerHexColor } from "../utils/customerColors";
 import PaymentPanel from "./PaymentPanel";
+import DateTimeField from "./DateTimeField";
 const DURATION_OPTIONS = [20, 30, 40, 60, 90, 120];
 
-// Custom input for the date/time picker: inputMode="none" tells mobile browsers not to
-// raise the virtual keyboard (which otherwise covered the portal picker), while the input
-// stays focusable so the calendar still opens on tap. All react-datepicker props (value,
-// onClick, onChange, onFocus/onBlur/onKeyDown, className, placeholder) are forwarded intact.
-const TapOnlyInput = forwardRef((props, ref) => (
-  <input ref={ref} {...props} inputMode="none" />
-));
-TapOnlyInput.displayName = "TapOnlyInput";
 // Calendar runs from 07:00 to 21:00, so a full-day break needs 14 hours (840 minutes).
 const BREAK_FULL_DAY_MINUTES = 14 * 60;
 const BREAK_FULL_DAY_HOURS = BREAK_FULL_DAY_MINUTES / 60;
@@ -45,7 +38,6 @@ function AppointmentForm({
   customers = [],
 }) {
   const formRef = useRef(null);
-  const flatpickrRef = useRef(null);
   const MySwal = withReactContent(Swal);
 
   const { register, handleSubmit, reset, setValue, control } = useForm({
@@ -96,32 +88,15 @@ function AppointmentForm({
     appointmentData?.customerName || ""
   );
 
-  // Click outside = close
+  // Close with Esc. Clicking outside is handled by the backdrop itself (below): the old
+  // document-wide "mousedown outside the form" listeners also fired for date pickers,
+  // confirm dialogs and anything rendered outside the form box.
   useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (
-        formRef.current &&
-        !formRef.current.contains(event.target) &&
-        (!flatpickrRef.current ||
-          !flatpickrRef.current.flatpickr.calendarContainer.contains(
-            event.target
-          ))
-      ) {
-        onClose();
-      }
+    const onKey = (e) => {
+      if (e.key === "Escape") onClose();
     };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [onClose]);
-
-  useEffect(() => {
-    const handleClickOutside = (event) => {
-      if (formRef.current && !formRef.current.contains(event.target)) {
-        onClose();
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
 
   // If editing, load fields
@@ -325,7 +300,13 @@ const handleCustomerSelect = (e) => {
     " bg-red-600 text-white hover:bg-red-700 focus:outline-none";
 
   return (
-    <div className="fixed inset-0 z-[1400] flex items-start sm:items-center justify-center bg-black/50 px-2 sm:px-3 py-3 sm:py-6 overflow-y-auto">
+    <div
+      className="fixed inset-0 z-[1400] flex items-start sm:items-center justify-center bg-black/50 px-2 sm:px-3 py-3 sm:py-6 overflow-y-auto overscroll-contain"
+      onMouseDown={(e) => {
+        // Only a press on the dark backdrop itself closes the form.
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
         ref={formRef}
         className="
@@ -492,29 +473,17 @@ const handleCustomerSelect = (e) => {
           )}
 
           {/* Date/Time */}
-          <div>
-            <label className={labelClass}>ΗΜΕΡΑ & ΩΡΑ</label>
-            <DatePicker
-              selected={
-                appointmentDateTime ? new Date(appointmentDateTime) : null
-              }
-              onChange={(date) => setAppointmentDateTime(date)}
-              showTimeSelect
-              timeFormat="HH:mm"
-              timeIntervals={5}
-              dateFormat="dd/MM/yyyy HH:mm"
-              placeholderText="Επιλέξτε ημέρα & ώρα"
-              className={fieldBase + " w-full !bg-[#181a23] !text-[#a78bfa]"}
-              calendarClassName="!bg-[#161a23] !text-[#ede9fe] !rounded-lg !border !border-[#a78bfa]"
-              popperClassName="z-[9999]"
-              locale="el"
-              popperPlacement="bottom"
-              withPortal
-              // Tap-only input: opens on tap but suppresses the mobile keyboard (inputMode=none).
-              customInput={<TapOnlyInput />}
-              wrapperClassName="w-full"
-            />
-          </div>
+          <DateTimeField
+            label="ΗΜΕΡΑ & ΩΡΑ"
+            value={appointmentDateTime}
+            onChange={setAppointmentDateTime}
+            duration={
+              (appointmentType === "break" && breakFullDay) || (appointmentType === "lock" && lockFullDay)
+                ? null
+                : Number(durationCustom) || Number(duration) || null
+            }
+            hideTime={(appointmentType === "break" && breakFullDay) || (appointmentType === "lock" && lockFullDay)}
+          />
 
           {/* Barber */}
           <div>

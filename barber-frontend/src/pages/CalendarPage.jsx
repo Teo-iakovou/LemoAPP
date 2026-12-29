@@ -36,6 +36,13 @@ const CalendarPage = ({ darkCalendar = false, defaultBarber = null }) => {
   const [selectedDate, setSelectedDate] = useState(null);
   const [selectedAppointment, setSelectedAppointment] = useState(null);
   const [showForm, setShowForm] = useState(false);
+  // See CalendarComponent `resetKey`: clears a stuck drag/selection dim after the form closes.
+  const [calendarResetKey, setCalendarResetKey] = useState(0);
+  const formWasOpenRef = useRef(false);
+  useEffect(() => {
+    if (formWasOpenRef.current && !showForm) setCalendarResetKey((k) => k + 1);
+    formWasOpenRef.current = showForm;
+  }, [showForm]);
   const [selectedDuration, setSelectedDuration] = useState(40);
   const [pastPage, setPastPage] = useState(1);
 const [isLoading, setIsLoading] = useState(true);  // ✅ Fetch appointments
@@ -611,6 +618,7 @@ const [isLoading, setIsLoading] = useState(true);  // ✅ Fetch appointments
           onUpdateAppointment={handleCalendarEventUpdate}
           date={calendarDate}
           onNavigate={setCalendarDate}
+          resetKey={calendarResetKey}
         />
       </div>
     )}

@@ -10,7 +10,7 @@ import "react-big-calendar/lib/css/react-big-calendar.css";
 import "react-big-calendar/lib/addons/dragAndDrop/styles.css";
 import "../styles/calendar-dark.css";
 import { getCustomerHexColor } from "../utils/customerColors";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 // Greek locale
 moment.locale("el");
@@ -227,7 +227,39 @@ const CalendarComponent = ({
   view,
   onView,
   showToolbar = true,
+  // Bumped by the page when the appointment form closes. Remounting the calendar clears
+  // react-big-calendar's drag/selection state, which could stay stuck "mid-drag" when the
+  // form opened on top of the press — every other event then stayed at 50% opacity (and a
+  // half-made slot selection stayed grey). Date, view and scroll position are kept.
+  resetKey = 0,
 }) => {
+  const viewportRef = useRef(null);
+  const savedScrollRef = useRef(null);
+
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return undefined;
+    const onScroll = (e) => {
+      if (e.target?.classList?.contains("rbc-time-content")) savedScrollRef.current = e.target.scrollTop;
+    };
+    el.addEventListener("scroll", onScroll, true); // scroll doesn't bubble: capture it
+    return () => el.removeEventListener("scroll", onScroll, true);
+  }, []);
+
+  useEffect(() => {
+    if (!resetKey || savedScrollRef.current == null) return undefined;
+    const top = savedScrollRef.current;
+    const restore = () => {
+      const tc = viewportRef.current?.querySelector(".rbc-time-content");
+      if (tc) tc.scrollTop = top;
+    };
+    const raf = requestAnimationFrame(restore);
+    const t = setTimeout(restore, 60);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(t);
+    };
+  }, [resetKey]);
   const [isMobile, setIsMobile] = useState(() => {
     if (typeof window === "undefined") return false;
     return window.matchMedia("(max-width: 768px)").matches;
@@ -339,6 +371,7 @@ const CalendarComponent = ({
   return (
     <div className="h-full w-full">
       <div
+        ref={viewportRef}
         className={`barber-calendar-viewport ${
           shouldUseHorizontalScroll ? "barber-calendar-viewport--scroll" : ""
         } ${isMobileMonthView ? "barber-calendar-viewport--month" : ""} ${
@@ -346,6 +379,7 @@ const CalendarComponent = ({
         }`}
       >
         <DragAndDropCalendar
+          key={resetKey}
           localizer={localizer}
           events={events}
           date={date}
