@@ -1,28 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-// Mobile-first date & time picker for the appointment form. Everything is inline (no
-// portal, no keyboard): a summary row that opens a panel with a week strip (‹ ›, or a
-// month grid for far dates), a grid of hours and a grid of 5-minute steps.
-// Changing the day keeps the time; changing the hour keeps the minutes.
+// iPhone-style wheel picker for the appointment form: three columns you scroll up/down —
+// date, hour, minutes — with the choice in the highlighted middle row. Built on native
+// scrolling + CSS scroll-snap, so it feels right with a finger, a trackpad or a mouse wheel.
 
-const DAY_SHORT = ["Κυρ", "Δευ", "Τρι", "Τετ", "Πεμ", "Παρ", "Σαβ"];
-const MONTHS = [
-  "Ιανουάριος", "Φεβρουάριος", "Μάρτιος", "Απρίλιος", "Μάιος", "Ιούνιος",
-  "Ιούλιος", "Αύγουστος", "Σεπτέμβριος", "Οκτώβριος", "Νοέμβριος", "Δεκέμβριος",
-];
-const HOURS = Array.from({ length: 15 }, (_, i) => 7 + i); // 07..21 = the calendar's range
+const ITEM_H = 40; // px, one row
+const VISIBLE = 5; // rows shown; the middle one is the selection
+const HOURS = Array.from({ length: 15 }, (_, i) => 7 + i); // 07..21, the calendar's range
 const MINUTES = Array.from({ length: 12 }, (_, i) => i * 5);
-const CLOSED_DAYS = new Set([0, 1]); // Sun, Mon: shown dimmer, still selectable
+const DAY_SHORT = ["Κυρ", "Δευ", "Τρι", "Τετ", "Πεμ", "Παρ", "Σαβ"];
+const MON_SHORT = ["Ιαν", "Φεβ", "Μαρ", "Απρ", "Μαΐ", "Ιουν", "Ιουλ", "Αυγ", "Σεπ", "Οκτ", "Νοε", "Δεκ"];
 
 const pad = (n) => String(n).padStart(2, "0");
-const sameDay = (a, b) =>
-  a && b && a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
-const startOfWeek = (d) => {
-  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const shift = (x.getDay() + 6) % 7; // Monday first
-  x.setDate(x.getDate() - shift);
-  return x;
-};
+const dayStart = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const dayKey = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 const addDays = (d, n) => {
   const x = new Date(d);
   x.setDate(x.getDate() + n);
@@ -32,266 +23,165 @@ const toDate = (v) => {
   const d = v instanceof Date ? new Date(v) : new Date(v || Date.now());
   return Number.isNaN(d.getTime()) ? new Date() : d;
 };
-const withDay = (base, day) => {
-  const x = new Date(day);
-  x.setHours(base.getHours(), base.getMinutes(), 0, 0);
-  return x;
-};
+
+function WheelColumn({ items, index, onPick, className = "", align = "center" }) {
+  const ref = useRef(null);
+  const settleTimer = useRef(null);
+  const lastSent = useRef(index);
+
+  // Scroll to the selected row when it changes from outside (and on first render).
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const target = index * ITEM_H;
+    if (Math.abs(el.scrollTop - target) > 1) el.scrollTo({ top: target, behavior: lastSent.current === null ? "auto" : "auto" });
+    lastSent.current = index;
+  }, [index, items.length]);
+
+  const onScroll = () => {
+    clearTimeout(settleTimer.current);
+    settleTimer.current = setTimeout(() => {
+      const el = ref.current;
+      if (!el) return;
+      const i = Math.max(0, Math.min(items.length - 1, Math.round(el.scrollTop / ITEM_H)));
+      if (Math.abs(el.scrollTop - i * ITEM_H) > 1) el.scrollTo({ top: i * ITEM_H, behavior: "smooth" });
+      if (i !== lastSent.current) {
+        lastSent.current = i;
+        onPick(i);
+      }
+    }, 110);
+  };
+
+  useEffect(() => () => clearTimeout(settleTimer.current), []);
+
+  return (
+    <div
+      ref={ref}
+      onScroll={onScroll}
+      className={`relative h-full snap-y snap-mandatory overflow-y-scroll overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${className}`}
+      style={{ paddingTop: ITEM_H * 2, paddingBottom: ITEM_H * 2 }}
+    >
+      {items.map((it, i) => (
+        <button
+          key={it.key}
+          type="button"
+          tabIndex={-1}
+          onClick={() => ref.current?.scrollTo({ top: i * ITEM_H, behavior: "smooth" })}
+          className={`flex w-full snap-center items-center px-2 text-[17px] tabular-nums transition-colors ${
+            align === "left" ? "justify-start" : align === "right" ? "justify-end" : "justify-center"
+          } ${i === index ? "font-semibold text-white" : "text-purple-200/45"}`}
+          style={{ height: ITEM_H }}
+        >
+          {it.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export default function DateTimeField({ value, onChange, duration, hideTime = false, label }) {
   const current = useMemo(() => toDate(value), [value]);
-  const [open, setOpen] = useState(false);
-  const [weekStart, setWeekStart] = useState(() => startOfWeek(current));
-  const [monthView, setMonthView] = useState(false);
-  const [monthCursor, setMonthCursor] = useState(() => new Date(current.getFullYear(), current.getMonth(), 1));
-  const today = new Date();
-  const panelRef = useRef(null);
+  const today = dayStart(new Date());
 
-  // Bring the opened panel into view inside the (scrolling) form.
+  // Stable list of days (3 months back, ~13 months ahead). Kept stable while scrolling;
+  // only widened if a value outside it arrives.
+  const [range, setRange] = useState(() => {
+    const c = dayStart(current);
+    const from = addDays(c < today ? c : today, -90);
+    const to = addDays(c > today ? c : today, 400);
+    return { from, to };
+  });
   useEffect(() => {
-    if (!open) return;
-    const id = requestAnimationFrame(() =>
-      panelRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })
-    );
-    return () => cancelAnimationFrame(id);
-  }, [open]);
+    const c = dayStart(current);
+    if (c < range.from || c > range.to) {
+      setRange({ from: addDays(c, -90), to: addDays(c, 400) });
+    }
+  }, [current]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Keep the strip on the selected week when the value changes from outside.
-  useEffect(() => {
-    setWeekStart(startOfWeek(current));
-    setMonthCursor(new Date(current.getFullYear(), current.getMonth(), 1));
-  }, [current.getFullYear(), current.getMonth(), current.getDate()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const days = useMemo(() => {
+    const list = [];
+    for (let d = new Date(range.from); d <= range.to; d = addDays(d, 1)) list.push(new Date(d));
+    return list;
+  }, [range]);
 
-  const set = (d) => onChange?.(d);
-  const pickDay = (day) => {
-    set(withDay(current, day));
-    setMonthView(false);
-  };
-  const pickHour = (h) => {
-    const x = new Date(current);
-    x.setHours(h, current.getMinutes(), 0, 0);
-    set(x);
-  };
-  const pickMinute = (m) => {
-    const x = new Date(current);
-    x.setMinutes(m, 0, 0);
-    set(x);
-    setOpen(false); // the minute is the last choice: close
-  };
-
-  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
-  const end = duration ? new Date(current.getTime() + Number(duration) * 60000) : null;
-  const dayLabel = current.toLocaleDateString("el-GR", { weekday: "long", day: "numeric", month: "long" });
+  const dayItems = useMemo(
+    () =>
+      days.map((d) => ({
+        key: dayKey(d),
+        label:
+          dayKey(d) === dayKey(today)
+            ? "Σήμερα"
+            : `${DAY_SHORT[d.getDay()]} ${d.getDate()} ${MON_SHORT[d.getMonth()]}`,
+      })),
+    [days] // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const hours = HOURS.includes(current.getHours()) ? HOURS : [...HOURS, current.getHours()].sort((a, b) => a - b);
   const minutes = MINUTES.includes(current.getMinutes())
     ? MINUTES
     : [...MINUTES, current.getMinutes()].sort((a, b) => a - b);
+  const hourItems = useMemo(() => hours.map((h) => ({ key: h, label: pad(h) })), [hours.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const minuteItems = useMemo(() => minutes.map((m) => ({ key: m, label: pad(m) })), [minutes.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Month grid (Mon-first), 6 rows.
-  const monthDays = useMemo(() => {
-    const first = startOfWeek(monthCursor);
-    return Array.from({ length: 42 }, (_, i) => addDays(first, i));
-  }, [monthCursor]);
+  const dayIndex = Math.max(0, days.findIndex((d) => dayKey(d) === dayKey(current)));
+  const hourIndex = Math.max(0, hours.indexOf(current.getHours()));
+  const minuteIndex = Math.max(0, minutes.indexOf(current.getMinutes()));
 
-  const chip = (active, extra = "") =>
-    `flex items-center justify-center rounded-xl text-[15px] font-semibold tabular-nums transition active:scale-95 ${
-      active
-        ? "bg-purple-500 text-white shadow-[0_6px_18px_rgba(168,85,247,0.35)]"
-        : "bg-white/[0.06] text-purple-100 hover:bg-white/[0.12]"
-    } ${extra}`;
+  // Always build from the latest value so quick spins on two wheels don't undo each other.
+  const latest = useRef(current);
+  latest.current = current;
+  const emit = (fn) => {
+    const x = new Date(latest.current);
+    fn(x);
+    x.setSeconds(0, 0);
+    latest.current = x;
+    onChange?.(x);
+  };
+
+  const end = duration ? new Date(current.getTime() + Number(duration) * 60000) : null;
+  const longDay = current.toLocaleDateString("el-GR", { weekday: "long", day: "numeric", month: "long" });
 
   return (
     <div>
-      {label && <span className="block text-sm font-medium mb-1 text-purple-200">{label}</span>}
-
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className={`flex w-full items-center justify-between gap-3 rounded-xl border-2 px-4 py-3 text-left transition ${
-          open ? "border-purple-400 bg-purple-500/10" : "border-purple-300 bg-[#181a23]"
-        }`}
-      >
-        <span className="min-w-0">
-          <span className="block truncate text-[15px] font-semibold capitalize text-purple-100">{dayLabel}</span>
-          {sameDay(current, today) && <span className="text-xs text-purple-300">Σήμερα</span>}
-        </span>
-        {!hideTime && (
-          <span className="shrink-0 text-right">
-            <span className="block text-xl font-bold tabular-nums text-white">
-              {pad(current.getHours())}:{pad(current.getMinutes())}
-            </span>
-            {end && (
-              <span className="block text-xs tabular-nums text-purple-300">
-                έως {pad(end.getHours())}:{pad(end.getMinutes())}
-              </span>
+      {label && <span className="mb-1 block text-sm font-medium text-purple-200">{label}</span>}
+      <div className="overflow-hidden rounded-2xl border-2 border-purple-300 bg-[#181a23]">
+        <div className="relative select-none" style={{ height: ITEM_H * VISIBLE }}>
+          {/* highlighted middle row */}
+          <div
+            className="pointer-events-none absolute inset-x-2 rounded-xl bg-purple-500/20 ring-1 ring-purple-400/50"
+            style={{ top: ITEM_H * 2, height: ITEM_H }}
+          />
+          <div className="relative grid h-full" style={{ gridTemplateColumns: hideTime ? "1fr" : "1.7fr 1fr 1fr" }}>
+            <WheelColumn
+              items={dayItems}
+              index={dayIndex}
+              onPick={(i) =>
+                emit((x) => {
+                  const d = days[i];
+                  x.setFullYear(d.getFullYear(), d.getMonth(), d.getDate());
+                })
+              }
+            />
+            {!hideTime && (
+              <>
+                <WheelColumn items={hourItems} index={hourIndex} onPick={(i) => emit((x) => x.setHours(hours[i]))} />
+                <WheelColumn items={minuteItems} index={minuteIndex} onPick={(i) => emit((x) => x.setMinutes(minutes[i]))} />
+              </>
             )}
-          </span>
-        )}
-      </button>
-
-      {open && (
-        <div ref={panelRef} className="mt-2 scroll-mt-2 rounded-2xl border border-purple-700/70 bg-[#13141f] p-3">
-          {/* Day */}
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => setMonthView((v) => !v)}
-              className="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-semibold text-purple-100 hover:bg-white/10"
-            >
-              {MONTHS[(monthView ? monthCursor : weekDays[3]).getMonth()]}{" "}
-              {(monthView ? monthCursor : weekDays[3]).getFullYear()}
-              <span className={`text-xs transition ${monthView ? "rotate-180" : ""}`}>▾</span>
-            </button>
-            <div className="flex items-center gap-1">
-              {!sameDay(current, today) && (
-                <button
-                  type="button"
-                  onClick={() => pickDay(today)}
-                  className="rounded-lg border border-white/15 px-2.5 py-1.5 text-xs font-semibold text-purple-100 hover:bg-white/10"
-                >
-                  Σήμερα
-                </button>
-              )}
-              <button
-                type="button"
-                aria-label="Προηγούμενο"
-                onClick={() =>
-                  monthView
-                    ? setMonthCursor((m) => new Date(m.getFullYear(), m.getMonth() - 1, 1))
-                    : setWeekStart((w) => addDays(w, -7))
-                }
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-lg text-purple-100 hover:bg-white/10"
-              >
-                ‹
-              </button>
-              <button
-                type="button"
-                aria-label="Επόμενο"
-                onClick={() =>
-                  monthView
-                    ? setMonthCursor((m) => new Date(m.getFullYear(), m.getMonth() + 1, 1))
-                    : setWeekStart((w) => addDays(w, 7))
-                }
-                className="flex h-9 w-9 items-center justify-center rounded-lg text-lg text-purple-100 hover:bg-white/10"
-              >
-                ›
-              </button>
-            </div>
           </div>
-
-          {monthView ? (
-            <div className="grid grid-cols-7 gap-1">
-              {["Δ", "Τ", "Τ", "Π", "Π", "Σ", "Κ"].map((d, i) => (
-                <div key={i} className="pb-1 text-center text-[11px] font-semibold text-purple-300/70">
-                  {d}
-                </div>
-              ))}
-              {monthDays.map((d) => {
-                const inMonth = d.getMonth() === monthCursor.getMonth();
-                const active = sameDay(d, current);
-                return (
-                  <button
-                    key={d.toISOString()}
-                    type="button"
-                    onClick={() => pickDay(d)}
-                    aria-pressed={active}
-                    className={chip(
-                      active,
-                      `h-10 ${!inMonth ? "opacity-30" : ""} ${
-                        !active && CLOSED_DAYS.has(d.getDay()) ? "text-purple-300/50" : ""
-                      } ${!active && sameDay(d, today) ? "ring-1 ring-purple-400" : ""}`
-                    )}
-                  >
-                    {d.getDate()}
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="grid grid-cols-7 gap-1.5">
-              {weekDays.map((d) => {
-                const active = sameDay(d, current);
-                return (
-                  <button
-                    key={d.toISOString()}
-                    type="button"
-                    onClick={() => pickDay(d)}
-                    aria-pressed={active}
-                    className={chip(
-                      active,
-                      `h-16 flex-col gap-0.5 ${
-                        !active && CLOSED_DAYS.has(d.getDay()) ? "opacity-45" : ""
-                      } ${!active && sameDay(d, today) ? "ring-1 ring-purple-400" : ""}`
-                    )}
-                  >
-                    <span className={`text-[11px] font-medium ${active ? "text-white/85" : "text-purple-300"}`}>
-                      {DAY_SHORT[d.getDay()]}
-                    </span>
-                    <span className="text-lg leading-none">{d.getDate()}</span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {!hideTime && (
-            <>
-              <div className="mb-1.5 mt-4 text-[11px] font-semibold uppercase tracking-[0.15em] text-purple-300/80">Ώρα</div>
-              <div className="grid grid-cols-5 gap-1.5">
-                {hours.map((h) => (
-                  <button
-                    key={h}
-                    type="button"
-                    onClick={() => pickHour(h)}
-                    aria-pressed={current.getHours() === h}
-                    className={chip(current.getHours() === h, "h-11")}
-                  >
-                    {pad(h)}
-                  </button>
-                ))}
-              </div>
-
-              <div className="mb-1.5 mt-4 text-[11px] font-semibold uppercase tracking-[0.15em] text-purple-300/80">Λεπτά</div>
-              <div className="grid grid-cols-6 gap-1.5">
-                {minutes.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => pickMinute(m)}
-                    aria-pressed={current.getMinutes() === m}
-                    className={chip(current.getMinutes() === m, "h-11")}
-                  >
-                    :{pad(m)}
-                  </button>
-                ))}
-              </div>
-            </>
-          )}
-
-          <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/10 pt-3">
-            <span className="text-sm text-purple-200">
-              {current.toLocaleDateString("el-GR", { weekday: "short", day: "numeric", month: "short" })}
-              {!hideTime && (
-                <>
-                  {" · "}
-                  <b className="tabular-nums text-white">
-                    {pad(current.getHours())}:{pad(current.getMinutes())}
-                    {end && ` – ${pad(end.getHours())}:${pad(end.getMinutes())}`}
-                  </b>
-                </>
-              )}
-            </span>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="rounded-lg bg-purple-600 px-4 py-2 text-sm font-bold text-white hover:bg-purple-700"
-            >
-              Έτοιμο
-            </button>
-          </div>
+          {/* fade top/bottom */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-[#181a23] to-transparent" />
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#181a23] to-transparent" />
         </div>
-      )}
+        <div className="flex items-center justify-between gap-2 border-t border-white/10 px-4 py-2 text-sm">
+          <span className="truncate capitalize text-purple-200">{longDay}</span>
+          {!hideTime && (
+            <span className="shrink-0 font-semibold tabular-nums text-white">
+              {pad(current.getHours())}:{pad(current.getMinutes())}
+              {end && <span className="font-normal text-purple-300"> – {pad(end.getHours())}:{pad(end.getMinutes())}</span>}
+            </span>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
